@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, invisible_ink, richtext, stickers
+from . import fonts, invisible_ink, loose, richtext, stickers
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -528,6 +528,11 @@ class PdfDocument:
 
     def render(self, pno: int, zoom: float) -> pymupdf.Pixmap:
         return self._doc[pno].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+
+    def loose_text(self, pno: int, zoom: float, mode: str = "normal",
+                   limit: int = loose.MAX_PIECES) -> loose.LooseText:
+        """The page without its letters, and the letters as separate pictures (for gravity mode)."""
+        return loose.extract(self._doc, pno, zoom, mode, limit)
 
     # ---- pages -------------------------------------------------------------
 
