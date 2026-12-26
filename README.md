@@ -25,7 +25,7 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Export**: pages as PNG/JPEG, or a compressed copy of the PDF
 - **Tools**: merge PDFs, split into separate PDFs (every page, every N pages or page ranges), create a PDF
   from images, protect with a password (AES-256) and permissions, remove a password, repair a damaged PDF.
-  Drop several PDFs on the window to merge them, or images to make a PDF
+  Drop several PDFs on the window to merge them, or images to make a PDF. iPhone photos (HEIC) work too
 - **Search** (Ctrl+F), **command palette** (Ctrl+K), undo/redo, recent files, and password-protected PDFs
 - **English and Türkçe** interface, following your Windows language (Help › Language to change)
 - **Windows integration** from the Help menu: show in "Open with" for PDF files, and shortcuts on the desktop
@@ -82,5 +82,7 @@ Leafpen PDF is licensed under the [GNU AGPL-3.0](LICENSE). This follows from PyM
 if you distribute the application, including the compiled `.exe`, you must provide its source code under the same license.
 
 Built with [PyMuPDF](https://github.com/pymupdf/PyMuPDF) (AGPL-3.0), [PySide6](https://www.qt.io/qt-for-python) (LGPL-3.0),
-[pyHanko](https://github.com/MatthiasValvekens/pyHanko) (MIT) and [cryptography](https://github.com/pyca/cryptography) (Apache-2.0 / BSD).
+[pyHanko](https://github.com/MatthiasValvekens/pyHanko) (MIT), [cryptography](https://github.com/pyca/cryptography) (Apache-2.0 / BSD),
+[Pillow](https://github.com/python-pillow/Pillow) (MIT-CMU) and [pillow-heif](https://github.com/bigcat88/pillow_heif)
+(BSD-3-Clause; its binaries include libheif and libde265, LGPL-3.0, and x265, GPL-2.0).
 Windows fonts (Arial, Times New Roman, Courier New) are not distributed; they are read from your system and embedded in the PDF you edit.

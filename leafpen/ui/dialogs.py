@@ -1090,5 +1090,7 @@ def about_html() -> str:
 <li>pyHanko — MIT</li>
 <li>Qt / PySide6 — LGPL-3.0</li>
 <li>cryptography — Apache-2.0 / BSD</li>
+<li>Pillow — MIT-CMU</li>
+<li>pillow-heif — BSD-3-Clause (includes libheif and libde265, LGPL-3.0, and x265, GPL-2.0)</li>
 </ul>
 """
