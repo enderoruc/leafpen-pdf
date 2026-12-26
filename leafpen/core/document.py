@@ -534,6 +534,19 @@ class PdfDocument:
         """The page without its letters, and the letters as separate pictures (for gravity mode)."""
         return loose.extract(self._doc, pno, zoom, mode, limit)
 
+    def readable_areas(self, pno: int, letters: bool = True) -> list[pymupdf.Rect]:
+        """Display rects of everything on the page that may say something: lines of text (unless `letters` is
+        off), pictures (perhaps a scan), annotations and form fields."""
+        page = self._doc[pno]
+        found = []
+        for block in page.get_text("dict", flags=pymupdf.TEXT_PRESERVE_IMAGES)["blocks"]:
+            if block["type"] == 1:
+                found.append(block["bbox"])
+            elif letters:
+                found += [line["bbox"] for line in block["lines"] if any(s["text"].strip() for s in line["spans"])]
+        found += [a.rect for a in page.annots()] + [w.rect for w in page.widgets()]
+        return [pymupdf.Rect(r) * page.rotation_matrix for r in found]
+
     # ---- pages -------------------------------------------------------------
 
     def rotate_pages(self, pnos: list[int], degrees: int) -> None:
