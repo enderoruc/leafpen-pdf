@@ -1298,6 +1298,16 @@ class PdfDocument:
                               stroke=block.color, block=block)
         return None
 
+    def annot_at_area(self, pno: int, area: pymupdf.Rect) -> PageObject | None:
+        """The topmost annotation with (almost) this display rect."""
+        page = self._doc[pno]
+        hit = None
+        for a in page.annots():
+            r = a.rect * page.rotation_matrix
+            if a.type[0] not in _SKIP_ANNOTS and all(abs(p - q) < 12 for p, q in zip(r, area)):
+                hit = a
+        return self._annot_object(page, hit) if hit is not None else None
+
     def _annot_object(self, page: pymupdf.Page, a: pymupdf.Annot) -> PageObject:
         to_display = page.rotation_matrix
         sub = a.type[1]
