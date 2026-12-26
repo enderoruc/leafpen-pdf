@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QScrollArea, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..i18n import tr
+from . import icons, theme
 
 THUMB_WIDTH = 120
 
@@ -28,6 +29,7 @@ class ThumbnailList(QListWidget):
         self.setSpacing(6)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setFixedWidth(THUMB_WIDTH + 52)
+        self.setObjectName("pageThumbnails")
         self.itemClicked.connect(lambda item: self.pageActivated.emit(self.row(item)))
         # Drag pages to reorder them. The list itself is not changed by the drop: the
         # document is, and the list is rebuilt from it.
@@ -103,7 +105,7 @@ class ThumbnailList(QListWidget):
         else:
             y = self.visualItemRect(self.item(self.count() - 1)).bottom() + self.spacing() // 2
         p = QPainter(self.viewport())
-        p.setPen(QPen(QColor(37, 99, 235), 3))
+        p.setPen(QPen(QColor(theme.current().accent), 3))
         p.drawLine(8, y, self.viewport().width() - 8, y)
         p.end()
 
@@ -174,26 +176,35 @@ class BookmarkPanel(QWidget):
         self.tree.itemClicked.connect(self._activate)
         self.tree.itemActivated.connect(self._activate)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
-        self._add = QPushButton(tr("Add"))
+        self._add, self._rename, self._delete = QToolButton(), QToolButton(), QToolButton()
         self._add.setToolTip(tr("Add a bookmark to the current page"))
         self._add.clicked.connect(lambda: self.addRequested.emit(self.current_index()))
-        self._rename = QPushButton(tr("Rename"))
+        self._rename.setToolTip(tr("Rename"))
         self._rename.clicked.connect(lambda: self._emit_selected(self.renameRequested))
-        self._delete = QPushButton(tr("Delete"))
+        self._delete.setToolTip(tr("Delete"))
         self._delete.clicked.connect(lambda: self._emit_selected(self.deleteRequested))
         row = QHBoxLayout()
         row.setSpacing(2)
         for b in (self._add, self._rename, self._delete):
+            b.setIconSize(icons.ICON_SIZE)
+            b.setAccessibleName(b.toolTip())
             row.addWidget(b)
+        row.addStretch()
+        self._renew_icons()
+        theme.changed.connect(self._renew_icons)
         self._empty = QLabel(tr("No bookmarks. Use Add to bookmark the current page."))
         self._empty.setWordWrap(True)
-        self._empty.setStyleSheet("color: gray;")
+        self._empty.setStyleSheet("color: palette(placeholder-text); padding: 6px;")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(2, 2, 2, 2)
         lay.addLayout(row)
         lay.addWidget(self._empty)
         lay.addWidget(self.tree, 1)
         self.set_bookmarks([], enabled=False)
+
+    def _renew_icons(self):
+        for b, name in ((self._add, "plus"), (self._rename, "pen"), (self._delete, "trash")):
+            b.setIcon(icons.icon(name))
 
     def set_bookmarks(self, bookmarks, enabled: bool = True) -> None:
         selected = self.current_index()

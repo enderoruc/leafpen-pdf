@@ -9,10 +9,11 @@ from collections import OrderedDict
 from enum import Enum, auto
 
 import pymupdf
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
+from ..core import reading, shapes
 from .richedit import InlineTextEditor
 
 
@@ -37,10 +38,11 @@ class Tool(Enum):
     CROP = auto()
     FORM_FIELD = auto()
     SELECT = auto()
+    STICKER = auto()
 
 
 RECT_TOOLS = {Tool.HIGHLIGHT, Tool.IMAGE, Tool.SIGNATURE, Tool.DIGITAL_SIGN, Tool.RECT, Tool.ELLIPSE,
-              Tool.STAMP, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD}
+              Tool.STAMP, Tool.STICKER, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD}
 LINE_TOOLS = {Tool.LINE, Tool.ARROW}
 CLICK_TOOLS = {Tool.ADD_TEXT, Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
 HOVER_TOOLS = {Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
@@ -65,6 +67,11 @@ _HANDLE_CURSORS = {"tl": Qt.CursorShape.SizeFDiagCursor, "br": Qt.CursorShape.Si
                    "p0": Qt.CursorShape.CrossCursor, "p1": Qt.CursorShape.CrossCursor}
 _HANDLE_PX = 7
 
+# Smart pen: holding still this long turns the stroke into a clean shape; moving on afterwards resumes the stroke.
+_HOLD_MS = 550
+_HOLD_JITTER_PX = 4
+_RESUME_PX = 14
+
 ACCENT = QColor(37, 99, 235)
 REDACT = QColor(220, 38, 38)
 HIT = QColor(250, 204, 21, 110)
@@ -80,6 +87,12 @@ class PageWidget(QWidget):
         self._drag_start: QPointF | None = None
         self._drag_now: QPointF | None = None
         self._stroke: list[QPointF] | None = None
+        self._shape: shapes.Shape | None = None  # what the held stroke was recognized as (widget pixels)
+        self._hold_pos: QPointF | None = None
+        self._hold = QTimer(self)
+        self._hold.setSingleShot(True)
+        self._hold.setInterval(_HOLD_MS)
+        self._hold.timeout.connect(self._snap_stroke)
         self._hover: pymupdf.Rect | None = None
         self._pan_origin: QPoint | None = None
         # select tool: what is being dragged ("move", a handle name, "p0"/"p1"), from where, and the preview
@@ -93,9 +106,46 @@ class PageWidget(QWidget):
         return pos.x() / z, pos.y() / z
 
     def clear_overlay(self):
-        self._drag_start = self._drag_now = self._stroke = self._hover = None
+        self._hold.stop()
+        self._drag_start = self._drag_now = self._stroke = self._shape = self._hover = None
         self._sel_mode = self._sel_origin = self._sel_rect = self._sel_line = None
         self.update()
+
+    # ---- smart pen -----------------------------------------------------------------
+
+    def _snap_stroke(self):
+        """The pen was held still: show the shape the stroke looks like, if any."""
+        if self._stroke is not None and self.view.smart_pen:
+            self._shape = shapes.recognize([(q.x(), q.y()) for q in self._stroke])
+            self.update()
+
+    def _extend_stroke(self, pos: QPointF):
+        far = (pos - self._hold_pos).manhattanLength()
+        if self._shape is not None:
+            if far <= _RESUME_PX:
+                return
+            self._shape = None
+        if far > _HOLD_JITTER_PX:
+            self._hold_pos = pos
+            self._hold.start()
+        self._stroke.append(pos)
+        self.update()
+
+    def _paint_shape(self, p: QPainter):
+        z, s = self.view.zoom, self._shape
+        if s.rect is not None:
+            box = QRectF(QPointF(*s.rect[:2]), QPointF(*s.rect[2:]))
+            (p.drawEllipse if s.kind == "ellipse" else p.drawRect)(box)
+            return
+        a, b = QPointF(*s.start), QPointF(*s.end)
+        p.drawLine(a, b)
+        if s.kind == "arrow":
+            back = QLineF(b, a)
+            back.setLength(min(back.length() / 2, 6 * z + 3 * p.pen().widthF()))
+            for turn in (-28, 28):
+                side = QLineF(back)
+                side.setAngle(back.angle() + turn)
+                p.drawLine(side)
 
     # ---- select tool ---------------------------------------------------------------
 
@@ -230,7 +280,7 @@ class PageWidget(QWidget):
             tool = self.view.tool
             if tool in LINE_TOOLS:
                 p.setRenderHint(QPainter.RenderHint.Antialiasing)
-                p.setPen(QPen(self.view.pen_color, max(1.0, self.view.pen_width * z)))
+                p.setPen(QPen(self.view.screen_pen_color(), max(1.0, self.view.pen_width * z)))
                 p.drawLine(self._drag_start, self._drag_now)
             else:
                 color = REDACT if tool == Tool.REDACT else ACCENT
@@ -245,10 +295,14 @@ class PageWidget(QWidget):
         if self.view.tool == Tool.SELECT:
             self._paint_selection(p)
         if self._stroke:
-            pen = QPen(self.view.pen_color, max(1.0, self.view.pen_width * z))
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen = QPen(self.view.screen_pen_color(), max(1.0, self.view.pen_width * z))
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             p.setPen(pen)
+            if self._shape is not None:
+                self._paint_shape(p)
+                return
             path = QPainterPath(self._stroke[0])
             for q in self._stroke[1:]:
                 path.lineTo(q)
@@ -269,6 +323,8 @@ class PageWidget(QWidget):
             self._drag_start = self._drag_now = pos
         elif tool == Tool.PEN:
             self._stroke = [pos]
+            self._shape, self._hold_pos = None, pos
+            self._hold.start()
         elif tool in CLICK_TOOLS:
             self.view.pointClicked.emit(self.pno, *self._pt(pos))
         else:
@@ -292,8 +348,7 @@ class PageWidget(QWidget):
             self._drag_now = QPointF(min(max(pos.x(), 0), self.width()), min(max(pos.y(), 0), self.height()))
             self.update()
         elif self._stroke is not None:
-            self._stroke.append(pos)
-            self.update()
+            self._extend_stroke(pos)
         elif self._pan_origin is not None:
             now = e.globalPosition().toPoint()
             delta = now - self._pan_origin
@@ -321,9 +376,16 @@ class PageWidget(QWidget):
                 rect = pymupdf.Rect(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
                 self.view.rectDrawn.emit(self.pno, rect)
         elif self._stroke is not None:
-            pts = [self._pt(q) for q in self._stroke]
-            self._stroke = None
-            self.view.strokeDrawn.emit(self.pno, pts)
+            pts, shape = [self._pt(q) for q in self._stroke], self._shape
+            self._hold.stop()
+            self._stroke = self._shape = None
+            if shape is not None:
+                z = self.view.zoom
+                self.view.shapeDrawn.emit(self.pno, shapes.Shape(shape.kind, *(
+                    tuple(v / z for v in part) if part is not None else None
+                    for part in (shape.rect, shape.start, shape.end))))
+            else:
+                self.view.strokeDrawn.emit(self.pno, pts)
             self.update()
         elif self._pan_origin is not None:
             self._pan_origin = None
@@ -339,6 +401,7 @@ class PageView(QScrollArea):
     rectDrawn = Signal(int, object)  # page, pymupdf.Rect
     pointClicked = Signal(int, float, float)
     strokeDrawn = Signal(int, list)
+    shapeDrawn = Signal(int, object)  # page, shapes.Shape recognized from a held pen stroke
     lineDrawn = Signal(int, object, object)  # page, (x, y) start, (x, y) end
     objectSelected = Signal(object)  # PageObject or None
     objectChanged = Signal(object, object, object)  # PageObject, new display rect, new line endpoints or None
@@ -357,6 +420,8 @@ class PageView(QScrollArea):
         self.tool = Tool.BROWSE
         self.pen_color = QColor(0, 0, 0)
         self.pen_width = 2.0
+        self.smart_pen = True
+        self.reading_mode = reading.NORMAL
         self.hover_provider = None  # (tool, page, x, y) -> pymupdf.Rect | None
         self.select_provider = None  # (page, x, y) -> PageObject | None
         self.selection = None  # the selected PageObject
@@ -404,6 +469,7 @@ class PageView(QScrollArea):
         self._apply_sizes()
         for w in self._pages:
             w.clear_overlay()
+        self._layout.activate()  # new pages have no position yet
         self._track_current()
 
     def _apply_sizes(self):
@@ -418,12 +484,28 @@ class PageView(QScrollArea):
             return img
         dpr = self.devicePixelRatioF()
         pix = self.doc.render(pno, self.zoom * dpr)
-        img = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888).copy()
+        samples = pix.samples
+        if self.reading_mode != reading.NORMAL:
+            samples = reading.recolor(self.reading_mode, pix.width, pix.height, samples)
+        img = QImage(samples, pix.width, pix.height, pix.width * 3, QImage.Format.Format_RGB888).copy()
         img.setDevicePixelRatio(dpr)
         self._cache[pno] = img
         while len(self._cache) > self.CACHE_SIZE:
             self._cache.popitem(last=False)
         return img
+
+    def set_reading_mode(self, mode: str):
+        """Show the pages in normal, night or sepia colors (on screen only)."""
+        if mode != self.reading_mode:
+            self.reading_mode = mode
+            self._cache.clear()
+            for w in self._pages:
+                w.update()
+
+    def screen_pen_color(self) -> QColor:
+        """The pen color as it will look on the page in the current reading mode."""
+        c = self.pen_color
+        return QColor(*reading.recolor_one(self.reading_mode, (c.red(), c.green(), c.blue())))
 
     # ---- navigation & zoom -------------------------------------------------
 
@@ -474,15 +556,22 @@ class PageView(QScrollArea):
         self._cache.clear()
         self._apply_sizes()
         self._container.adjustSize()
+        self._layout.activate()
         bar.setValue(round(frac * bar.maximum()))
+        self._track_current()
         self.zoomChanged.emit(zoom)
 
-    def fit_width(self):
+    def fit_width(self, limit: float = MAX_ZOOM):
+        """Zoom so that the widest page fills the view, but not beyond `limit`."""
         if not self.doc:
             return
         widest = max(self.doc.page_size(i)[0] for i in range(self.doc.page_count))
         available = self.viewport().width() - 40 - self.verticalScrollBar().sizeHint().width()
-        self.set_zoom(available / widest)
+        self.set_zoom(min(available / widest, limit))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._track_current()
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.KeyboardModifier.ControlModifier:

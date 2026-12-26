@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, richtext
+from . import fonts, richtext, stickers
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -191,6 +191,7 @@ class PageObject:
     opacity: float = 1.0
     line: tuple[pymupdf.Point, pymupdf.Point] | None = None  # display endpoints of a line
     block: "TextBlock | None" = None
+    sticker: str | None = None  # sticker name of a sticker stamp; from the file, so it may be unknown
 
     @property
     def styleable(self) -> bool:
@@ -204,6 +205,29 @@ def _dashes(width: float) -> list[int]:
 
 # Private annotation key holding the color of stamps made by this app, so they can be redrawn.
 _STAMP_COLOR_KEY = "LeafpenStampColor"
+# Private annotation key holding the name of a sticker; stickers are redrawn from it, never from text.
+_STICKER_KEY = "LeafpenSticker"
+
+
+def _square_target(old: pymupdf.Rect, new: pymupdf.Rect) -> pymupdf.Rect:
+    """The square a sticker takes when it is resized to `new`.
+
+    A side that did not move stays put, so dragging a handle keeps the opposite corner fixed. A side
+    handle changes one dimension only; that one then sets the size.
+    """
+    same_w, same_h = abs(new.width - old.width) < 0.5, abs(new.height - old.height) < 0.5
+    side = (new.height if same_w and not same_h else new.width if same_h and not same_w
+            else min(new.width, new.height))
+
+    def start(a0: float, a1: float, old0: float, old1: float) -> float:
+        if abs(a0 - old0) < 0.5 and abs(a1 - old1) >= 0.5:
+            return a0
+        if abs(a1 - old1) < 0.5 and abs(a0 - old0) >= 0.5:
+            return a1 - side
+        return (a0 + a1 - side) / 2
+
+    x, y = start(new.x0, new.x1, old.x0, old.x1), start(new.y0, new.y1, old.y0, old.y1)
+    return pymupdf.Rect(x, y, x + side, y + side)
 
 _KEEP = pymupdf.PDF_ENCRYPT_KEEP
 _SKIP_ANNOTS = (pymupdf.PDF_ANNOT_POPUP, pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_WIDGET)
@@ -319,6 +343,36 @@ def _stamp_pdf(text: str, color: tuple[float, float, float], width: float, heigh
                          inner.y0 + inner.height / 2 + size * 0.35)
     page.insert_text(base, text, fontsize=size, color=color, **font)
     return doc
+
+
+def stamp_png(text: str, color: tuple[float, float, float], width: float, height: float, zoom: float) -> bytes:
+    """A transparent picture of a text stamp as `add_stamp` draws it (for previews)."""
+    with _stamp_pdf(" ".join(text.split()), color, width, height) as doc:
+        return doc[0].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=True).tobytes("png")
+
+
+def _annot_images(doc: pymupdf.Document) -> list[tuple[int, str, bytes | None]]:
+    """(xref, object source, raw stream) of annotation appearances and the images they draw."""
+    todo = []
+    for page in doc:
+        for annot in page.annots():
+            kind, ref = doc.xref_get_key(annot.xref, "AP/N")
+            if kind == "xref":
+                todo.append(int(ref.split()[0]))
+    found: dict[int, tuple[int, str, bytes | None]] = {}
+    while todo:
+        xref = todo.pop()
+        if xref in found or not 0 < xref < doc.xref_length():
+            continue
+        source = doc.xref_object(xref, compressed=True)
+        found[xref] = (xref, source, doc.xref_stream_raw(xref) if doc.xref_is_stream(xref) else None)
+        for key in ("Resources", "Resources/XObject", "SMask"):
+            kind, value = doc.xref_get_key(xref, key)
+            if kind == "xref":
+                todo.append(int(value.split()[0]))
+            elif kind == "dict" and key == "Resources/XObject":
+                todo.extend(int(n) for n in re.findall(r"(\d+) 0 R", value))
+    return list(found.values())
 
 
 class PdfDocument:
@@ -1126,6 +1180,47 @@ class PdfDocument:
         page.parent.xref_set_key(annot.xref, _STAMP_COLOR_KEY, "[%s]" % " ".join(f"{c:.4f}" for c in color))
         return annot
 
+    def add_sticker(self, pno: int, rect: pymupdf.Rect, name: str) -> None:
+        """A sticker (a key of `stickers.STICKERS`), square and centred in `rect`, upright for the viewer."""
+        if name not in stickers.STICKERS:
+            raise ValueError(name)
+        rect = pymupdf.Rect(rect)
+        side = min(rect.width, rect.height)
+        if side < 2:
+            return
+        x, y = (rect.x0 + rect.x1 - side) / 2, (rect.y0 + rect.y1 - side) / 2
+        with self._edit():
+            self._make_sticker(self._doc[pno], pymupdf.Rect(x, y, x + side, y + side), name)
+
+    def _make_sticker(self, page: pymupdf.Page, rect: pymupdf.Rect, name: str) -> pymupdf.Annot:
+        pixels = round(min(max(rect.width * 4, 192), 600))
+        png = stickers.render_png(name, pixels, (-page.rotation) % 360)
+        annot = page.add_stamp_annot(rect * page.derotation_matrix, stamp=png)
+        annot.set_info(content=stickers.labels()[name])
+        annot.update()
+        self._doc.xref_set_key(annot.xref, _STICKER_KEY, pymupdf.get_pdf_str(name))
+        self._deflate_appearance(annot.xref)
+        return annot
+
+    def _deflate_appearance(self, xref: int) -> None:
+        """Compress an image stamp's pixels right away; undo snapshots would otherwise hold them raw."""
+        kind, form = self._doc.xref_get_key(xref, "AP/N")
+        if kind != "xref":
+            return
+        kind, image = self._doc.xref_get_key(int(form.split()[0]), "Resources/XObject/I")
+        if kind != "xref":
+            return
+        image = int(image.split()[0])
+        kind, mask = self._doc.xref_get_key(image, "SMask")
+        for x in [image] + ([int(mask.split()[0])] if kind == "xref" else []):
+            self._doc.update_stream(x, self._doc.xref_stream(x), compress=True)
+
+    def _sticker_name(self, xref: int) -> str | None:
+        kind, value = self._doc.xref_get_key(xref, _STICKER_KEY)
+        if kind == "null":
+            return None
+        return value[1:] if kind == "name" else value
+
     def _annot_at(self, pno: int, x: float, y: float) -> tuple[str, int] | None:
         """("annot" | "widget", xref) of the topmost removable item under the point."""
         page = self._doc[pno]
@@ -1206,14 +1301,16 @@ class PdfDocument:
             line = (pymupdf.Point(v[0]) * to_display, pymupdf.Point(v[1]) * to_display)
         opacity = a.opacity if a.opacity is not None and a.opacity >= 0 else 1.0
         stroke = tuple(colors["stroke"]) if colors.get("stroke") else None
+        sticker = None
         if sub == "Stamp":
-            stroke = self._stamp_color(a.xref) or stroke
+            sticker = self._sticker_name(a.xref)
+            stroke = None if sticker is not None else self._stamp_color(a.xref) or stroke
         return PageObject(page.number, "annot", a.xref, sub, a.rect * to_display,
                           movable=sub in _MOVABLE, resizable=sub in _RESIZABLE,
                           stroke=stroke,
                           fill=tuple(colors["fill"]) if colors.get("fill") else None,
                           width=width if width and width > 0 else None, dashed=bool(border.get("dashes")),
-                          opacity=opacity, line=line)
+                          opacity=opacity, line=line, sticker=sticker)
 
     def _image_at(self, page: pymupdf.Page, p: pymupdf.Point) -> PageObject | None:
         images = page.get_images(full=True)
@@ -1295,6 +1392,8 @@ class PdfDocument:
         rect = pymupdf.Rect(rect)
         if not obj.resizable:
             rect = pymupdf.Rect(rect.x0, rect.y0, rect.x0 + obj.rect.width, rect.y0 + obj.rect.height)
+        if obj.sticker is not None:
+            rect = _square_target(obj.rect, rect)
         if rect.width < 2 or rect.height < 2:
             raise PdfError(tr("The object would be too small."))
         old = obj.rect
@@ -1337,6 +1436,13 @@ class PdfDocument:
                     new = page.add_ink_annot(paths)
                     self._copy_annot_style(annot, new)
                     page.delete_annot(annot)
+                elif obj.sticker in stickers.STICKERS and abs(rect.width - old.width) >= 0.5:
+                    opacity = obj.opacity
+                    page.delete_annot(annot)
+                    annot = self._make_sticker(page, rect, obj.sticker)  # redrawn at the new size: stays crisp
+                    if opacity < 1:
+                        annot.set_opacity(opacity)
+                        annot.update()
                 else:
                     self._set_annot_rect(annot, rect * m)
 
@@ -1348,13 +1454,13 @@ class PdfDocument:
                 runs = [TextRun(r.text, r.style.with_(color=tuple(stroke))) for r in obj.block.runs]
                 self.replace_block(obj.block, runs)
             return
-        if obj.kind != "annot":
-            return
+        if obj.kind != "annot" or (obj.sticker is not None and opacity is None):
+            return  # a sticker has its own colors
         with self._edit():
             page = self._doc[obj.page]
             annot = page.load_annot(obj.xref)
             if obj.subtype == "Stamp":
-                if stroke is not _UNSET and stroke is not None and self._doc.xref_get_key(
+                if obj.sticker is None and stroke is not _UNSET and stroke is not None and self._doc.xref_get_key(
                         obj.xref, _STAMP_COLOR_KEY)[0] != "null":
                     text = annot.info.get("content", "")
                     page.delete_annot(annot)
@@ -1399,9 +1505,9 @@ class PdfDocument:
         return tuple(float(v) for v in value.strip("[]").split()) if kind != "null" else None
 
     def set_stamp_text(self, obj: PageObject, text: str, color=None) -> None:
-        """Redraw a stamp with new text (and color; default: its current color)."""
+        """Redraw a stamp with new text (and color; default: its current color). Stickers have no text."""
         text = " ".join(text.split())
-        if not text:
+        if not text or self._sticker_name(obj.xref) is not None:
             return
         with self._edit():
             page = self._doc[obj.page]
@@ -1435,8 +1541,15 @@ class PdfDocument:
         try:
             if doc.needs_pass:
                 doc.authenticate(self._password or "")
+            # MuPDF measures the resolution of images in stamps wrongly and shrinks them to a few
+            # pixels, so those are put back as they were.
+            keep = _annot_images(doc)
             doc.rewrite_images(dpi_threshold=threshold, dpi_target=target, quality=quality,
                                lossy=True, lossless=True, bitonal=False)
+            for xref, source, stream in keep:
+                if stream is not None:
+                    doc.update_stream(xref, stream, new=True, compress=False)
+                doc.update_object(xref, source)
             try:
                 doc.subset_fonts()
             except Exception:

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from .. import APP_ID, APP_NAME, APP_VERSION, ORG_NAME
 from .. import i18n
 from ..i18n import tr
+from . import theme
 from .main_window import MainWindow
 
 ICON = Path(__file__).resolve().parents[1] / "assets" / "icon.svg"
@@ -42,6 +43,8 @@ def main() -> int:
     app.setOrganizationName(ORG_NAME)
     if ICON.exists():
         app.setWindowIcon(QIcon(str(ICON)))
+
+    theme.apply(app, str(QSettings(ORG_NAME, APP_ID).value("theme", theme.DEFAULT)))
 
     # "system" follows the OS UI language (Turkish -> Turkish, anything else -> English).
     preference = str(QSettings(ORG_NAME, APP_ID).value("language", "system"))

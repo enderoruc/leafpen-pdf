@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRect, QSize, QStandardPaths, Qt
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QIcon, QImage, QPainter, QPainterPath, QPen,
-                           QPixmap)
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QIcon, QImage, QKeySequence, QPainter, QPainterPath,
+                           QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QColorDialog, QComb
 
 from .. import APP_NAME, APP_VERSION
 from ..core import fonts, signing
-from ..core.document import NOTE_ICONS, PdfError
+from ..core.document import NOTE_ICONS, PdfError, stamp_png
 from ..core.pdftools import HEIC_TYPES, IMAGE_TYPES, every_n_pages, heic_to_image, is_heic, parse_ranges
 from ..core.signing import SignatureInfo, SigningError
 from ..i18n import fmt_datetime, tr
@@ -98,22 +98,138 @@ def stamp_presets() -> list[str]:
 
 
 class StampDialog(QDialog):
-    def __init__(self, parent, text: str, color: QColor):
+    """Text and color of a stamp, with a live preview and the user's own saved stamps.
+
+    `saved` holds (text, "#rrggbb") pairs; it changes as soon as the user saves or removes one.
+    """
+
+    MAX_SAVED = 20
+
+    def __init__(self, parent, text: str, color: QColor, saved: list[tuple[str, str]] | None = None):
         super().__init__(parent)
         self.setWindowTitle(tr("Stamp"))
+        self.saved: list[tuple[str, str]] = []
+        for entry in saved or []:  # comes from the settings file: take only what makes sense
+            if isinstance(entry, (tuple, list)) and len(entry) == 2:
+                self._remember(str(entry[0]), str(entry[1]))
         self.text = QComboBox()
         self.text.setEditable(True)
         self.text.addItems(stamp_presets())
         self.text.setCurrentText(text or stamp_presets()[0])
         self.color = ColorButton(color)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        self.preview = QLabel()
+        self.preview.setAccessibleName(tr("Stamp preview"))
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setFixedHeight(88)
+        self.preview.setStyleSheet("background: white; border-radius: 8px;")  # like the paper it goes on
+        self.save_button = QPushButton(tr("Save this stamp"))
+        self.remove_button = QPushButton(tr("Remove"))
+        for button in (self.save_button, self.remove_button):
+            button.setAutoDefault(False)  # Enter still means OK
+        self.save_button.clicked.connect(self._save_current)
+        self.remove_button.clicked.connect(self._remove_current)
+
+        self.chips = QListWidget()
+        self.chips.setAccessibleName(tr("My stamps"))
+        self.chips.setViewMode(QListWidget.ViewMode.IconMode)
+        self.chips.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.chips.setMovement(QListWidget.Movement.Static)
+        self.chips.setIconSize(QSize(112, 35))
+        self.chips.setSpacing(3)
+        self.chips.setFixedHeight(108)
+        self.chips.itemClicked.connect(self._apply)
+        self.chips.itemActivated.connect(self._apply)
+        self.chips.currentItemChanged.connect(lambda *_: self._update_buttons())
+        QShortcut(QKeySequence.StandardKey.Delete, self.chips, self._remove_current,
+                  context=Qt.ShortcutContext.WidgetShortcut)
+        self.empty_hint = QLabel(tr("Stamps you save appear here."))
+        self.empty_hint.setStyleSheet("color: palette(placeholder-text);")
+
+        buttons = _buttons(self)
+        buttons.accepted.disconnect()
         buttons.accepted.connect(self._accept)
-        buttons.rejected.connect(self.reject)
-        form = QFormLayout(self)
+        form = QFormLayout()
         form.addRow(tr("Text:"), self.text)
         form.addRow(tr("Color:"), self.color)
-        form.addRow(buttons)
-        self.resize(360, 120)
+        lay = QVBoxLayout(self)
+        lay.addLayout(form)
+        lay.addWidget(self.preview)
+        row = QHBoxLayout()
+        row.addWidget(QLabel(tr("My stamps")))
+        row.addStretch()
+        row.addWidget(self.save_button)
+        row.addWidget(self.remove_button)
+        lay.addLayout(row)
+        lay.addWidget(self.chips)
+        lay.addWidget(self.empty_hint)
+        lay.addWidget(buttons)
+
+        self.text.currentTextChanged.connect(lambda _t: self._update_preview())
+        self.color.clicked.connect(self._update_preview)  # runs after the color chooser has closed
+        self._fill_chips()
+        self._update_preview()
+        self.resize(420, 360)
+
+    def _remember(self, text: str, color: str) -> bool:
+        entry = (" ".join(text.split()), QColor(color).name())
+        if not entry[0] or not QColor(color).isValid() or entry in self.saved or len(self.saved) >= self.MAX_SAVED:
+            return False
+        self.saved.append(entry)
+        return True
+
+    @staticmethod
+    def _picture(text: str, color: str) -> QPixmap:
+        pix = QPixmap()
+        pix.loadFromData(stamp_png(text, rgb(QColor(color)), 160, 50, 3))
+        pix.setDevicePixelRatio(3)
+        return pix
+
+    def _fill_chips(self):
+        self.chips.clear()
+        for text, color in self.saved:
+            chip = QPixmap(self._picture(text, color))
+            paper = QPixmap(chip.size())
+            paper.setDevicePixelRatio(3)
+            paper.fill(Qt.GlobalColor.white)
+            painter = QPainter(paper)
+            painter.drawPixmap(0, 0, chip)
+            painter.end()
+            icon = QIcon()
+            for mode in (QIcon.Mode.Normal, QIcon.Mode.Selected):  # keep the stamp's own color when selected
+                icon.addPixmap(paper, mode)
+            item = QListWidgetItem(icon, "")
+            item.setData(Qt.ItemDataRole.UserRole, (text, color))
+            item.setData(Qt.ItemDataRole.AccessibleTextRole, text)
+            item.setSizeHint(QSize(122, 43))  # no empty text line below the picture
+            item.setToolTip(text)
+            self.chips.addItem(item)
+        self.chips.setVisible(bool(self.saved))
+        self.empty_hint.setVisible(not self.saved)
+        self._update_buttons()
+
+    def _update_buttons(self):
+        self.save_button.setEnabled(len(self.saved) < self.MAX_SAVED)
+        self.remove_button.setEnabled(self.chips.currentItem() is not None)
+
+    def _update_preview(self):
+        text = self.text.currentText().strip()
+        self.preview.setPixmap(self._picture(text, self.color.color.name()) if text else QPixmap())
+
+    def _save_current(self):
+        if self._remember(self.text.currentText(), self.color.color.name()):
+            self._fill_chips()
+
+    def _remove_current(self):
+        row = self.chips.currentRow()
+        if 0 <= row < len(self.saved):
+            del self.saved[row]
+            self._fill_chips()
+
+    def _apply(self, item: QListWidgetItem):
+        text, color = item.data(Qt.ItemDataRole.UserRole)
+        self.text.setCurrentText(text)
+        self.color.set_color(QColor(color))
+        self._update_preview()
 
     def _accept(self):
         if not self.text.currentText().strip():

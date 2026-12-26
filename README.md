@@ -16,7 +16,8 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 ## Features
 
 - **Edit text**: change lines or whole paragraphs in place, or add new text. Per-word font, size, bold, italic and color; alignment and line spacing. Full Unicode support
-- **Annotate**: highlight, pen, rectangle, ellipse, line, arrow, sticky notes, stamps and images, with a Select tool to move, resize and restyle them
+- **Annotate**: highlight in any color, pen, rectangle, ellipse, line, arrow, sticky notes, stickers, stamps (save your own) and images, with a Select tool to move, resize and restyle them
+- **Smart pen**: hold still at the end of a stroke and it turns into a clean line, arrow, rectangle or ellipse
 - **Redact**: permanently remove text, images and drawings under marked areas or search matches
 - **Organize pages**: rotate, delete, reorder, crop, insert pages from another PDF, extract pages
 - **Page content**: watermarks, headers and footers with page numbers, bookmarks
@@ -26,6 +27,9 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Tools**: merge PDFs, split into separate PDFs (every page, every N pages or page ranges), create a PDF
   from images, protect with a password (AES-256) and permissions, remove a password, repair a damaged PDF.
   Drop several PDFs on the window to merge them, or images to make a PDF. iPhone photos (HEIC) work too
+- **Read and present**: night and sepia reading colors (on screen only, the file is not changed), and a full-screen
+  presentation (F5) with a laser pointer
+- **Themes**: Forest, Paper and Midnight, or the same as Windows (View › Theme)
 - **Search** (Ctrl+F), **command palette** (Ctrl+K), undo/redo, recent files, and password-protected PDFs
 - **English and Türkçe** interface, following your Windows language (Help › Language to change)
 - **Windows integration** from the Help menu: show in "Open with" for PDF files, and shortcuts on the desktop

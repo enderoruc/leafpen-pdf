@@ -67,7 +67,6 @@ MESSAGES = {
     "Add text: click where the text should start.": "Metin ekle: metnin başlayacağı yere tıklayın.",
     "Edit text: click the line you want to change.": "Metin düzenle: değiştirmek istediğiniz satıra tıklayın.",
     "Highlight: drag across the text to highlight.": "Vurgula: vurgulanacak metnin üzerinden sürükleyin.",
-    "Pen: draw freely.": "Kalem: serbestçe çizin.",
     "Image: draw or click where the image should go.":
         "Görsel: görselin yerleşeceği alanı çizin ya da tıklayın.",
     "Signature: draw or click where the signature should go.":
@@ -77,8 +76,6 @@ MESSAGES = {
     "Digital signature: draw or click where the signature should appear (Esc: cancel).":
         "Dijital imza: imzanın görüneceği alanı çizin ya da tıklayın (Esc: iptal).",
     "Verify signatures": "İmzaları doğrula",
-    "Press Ctrl+O to open a PDF or drag a file here.":
-        "PDF açmak için Ctrl+O'ya basın ya da dosyayı buraya sürükleyin.",
     "Rotate left (selected pages)": "Sola döndür (seçili sayfalar)",
     "Rotate right (selected pages)": "Sağa döndür (seçili sayfalar)",
     "Move up": "Yukarı taşı",
@@ -619,4 +616,77 @@ MESSAGES = {
     "{count} page(s) recovered.": "{count} sayfa kurtarıldı.",
     "{count} unreadable page(s) could not be recovered and were left out.":
         "Okunamayan {count} sayfa kurtarılamadı ve dışarıda bırakıldı.",
+
+    # --- start page ---
+    "Good morning": "Günaydın",
+    "Good afternoon": "İyi günler",
+    "Good evening": "İyi akşamlar",
+    "Hello, night owl": "Merhaba gece kuşu",
+    "Drop a PDF here or pick a task": "Buraya bir PDF bırakın ya da bir işlem seçin",
+    "Merge": "Birleştir",
+    "Split": "Böl",
+    "Images to PDF": "Görselden PDF",
+    "Protect": "Şifrele",
+    "No files yet. The PDFs you open will be waiting for you here.":
+        "Henüz dosya yok. Açtığınız PDF'ler sizi burada bekleyecek.",
+    "Today": "Bugün",
+    "Yesterday": "Dün",
+    "{date}, 1 page": "{date}, 1 sayfa",
+    "{date}, {count} pages": "{date}, {count} sayfa",
+    "Handwritten signature": "El yazısı imza",
+    "Digital signature with a certificate": "Sertifikayla dijital imza",
+
+    # --- appearance, reading colors and presentation ---
+    "Theme": "Tema",
+    "Same as Windows": "Windows ile aynı",
+    "Forest": "Orman",
+    "Paper": "Kağıt",
+    "Midnight": "Gece mavisi",
+    "Reading colors": "Okuma renkleri",
+    "Normal colors": "Normal renkler",
+    "Night": "Gece",
+    "Sepia": "Sepya",
+    "Present": "Sunum",
+    "Show the pages full screen, with a laser pointer (L)": "Sayfaları tam ekran gösterir; lazer işaretçi için L",
+    "Presentation": "Sunum",
+    "Go to page {page}": "{page}. sayfaya git",
+    "Arrows or click: turn pages  ·  L: laser pointer  ·  B: black screen  ·  Esc: exit":
+        "Oklar veya tıklama: sayfa çevir  ·  L: lazer işaretçi  ·  B: siyah ekran  ·  Esc: çıkış",
+    "Falling leaves after signing": "İmzadan sonra yaprak animasyonu",
+
+    # --- highlight colors, smart pen and stickers ---
+    "Yellow": "Sarı",
+    "Green": "Yeşil",
+    "Blue": "Mavi",
+    "Pink": "Pembe",
+    "Orange": "Turuncu",
+    "Your color": "Sizin renginiz",
+    "Another color…": "Başka renk…",
+    "Highlight color": "Vurgu rengi",
+    "Pen: draw freely. Hold still at the end to turn the stroke into a clean shape.":
+        "Kalem: serbestçe çizin. Çizgiyi düzgün şekle çevirmek için sonunda kısa süre basılı bekleyin.",
+    "Sticker: draw or click where the sticker should go.":
+        "Çıkartma: gelmesini istediğiniz yere tıklayın ya da alan çizin.",
+    "Sticker": "Çıkartma",
+    "sticker": "çıkartma",
+    "Stickers": "Çıkartmalar",
+    "Star": "Yıldız",
+    "Heart": "Kalp",
+    "Check mark": "Onay işareti",
+    "Cross mark": "Çarpı işareti",
+    "Question mark": "Soru işareti",
+    "Exclamation mark": "Ünlem işareti",
+    "Smiley": "Gülen yüz",
+    "Thinking face": "Düşünen yüz",
+    "Thumbs up": "Başparmak yukarı",
+    "Lightbulb": "Ampul",
+    "Flag": "Bayrak",
+    "Fire": "Ateş",
+    "Trophy": "Kupa",
+    "Leaf": "Yaprak",
+    "Pointing arrow": "Gösteren ok",
+    "My stamps": "Damgalarım",
+    "Save this stamp": "Bu damgayı kaydet",
+    "Stamps you save appear here.": "Kaydettiğiniz damgalar burada görünür.",
+    "Stamp preview": "Damga önizlemesi",
 }

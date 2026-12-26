@@ -1,29 +1,32 @@
 from __future__ import annotations
 
-import html
-import math
+import json
 import os
 import sys
 from pathlib import Path
 
 import pymupdf
-from PySide6.QtCore import QPointF, QProcess, QRectF, QSettings, QStandardPaths, Qt
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPalette, QPen,
-                           QPixmap, QPolygonF)
+from PySide6.QtCore import QPoint, QProcess, QSettings, QStandardPaths, Qt
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
-                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSpinBox, QStyle,
-                               QToolBar, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QSizePolicy,
+                               QSpinBox, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from .. import APP_ID, APP_NAME, ORG_NAME
-from ..core import pdftools, richtext, shell, signing
+from ..core import pdftools, reading, richtext, shell, signing, stickers
 from ..core.document import PasswordRequired, PdfDocument, PdfError, SearchHit, write_file
 from ..core.richtext import TextStyle
 from ..core.signing import SigningError
 from ..i18n import LANGUAGES, tr
-from . import dialogs, palette
+from . import dialogs, icons, palette, theme
+from .celebration import celebrate
+from .color_strip import ColorStrip
 from .page_view import PageView, Tool
 from .panels import BookmarkPanel, FindBar, FormPanel, ThumbnailList
+from .presentation import PresentationWindow
+from .start_page import StartPage
+from .sticker_picker import StickerPicker
 
 
 def _pdf_filter() -> str:
@@ -51,6 +54,8 @@ def _object_props(obj) -> set[str]:
         return {"color"}
     if obj.kind != "annot":
         return set()
+    if obj.sticker is not None:
+        return {"opacity"}
     if obj.subtype in ("Square", "Circle"):
         return _ALL_PROPS
     if obj.subtype in ("Line", "Ink", "Polygon", "PolyLine"):
@@ -66,6 +71,8 @@ def _object_label(obj) -> str:
         return tr("image")
     if obj.kind == "widget":
         return tr("form field")
+    if obj.sticker is not None:
+        return tr("sticker")
     return {"Square": tr("rectangle"), "Circle": tr("ellipse"), "Line": tr("line"), "Ink": tr("drawing"),
             "Stamp": tr("stamp"), "Text": tr("note"), "FreeText": tr("text box"),
             "Highlight": tr("highlight")}.get(obj.subtype, tr("annotation"))
@@ -77,7 +84,7 @@ def _tool_hint(tool: Tool) -> str:
         Tool.ADD_TEXT: tr("Add text: click where the text should start."),
         Tool.EDIT_TEXT: tr("Edit text: click the line you want to change."),
         Tool.HIGHLIGHT: tr("Highlight: drag across the text to highlight."),
-        Tool.PEN: tr("Pen: draw freely."),
+        Tool.PEN: tr("Pen: draw freely. Hold still at the end to turn the stroke into a clean shape."),
         Tool.IMAGE: tr("Image: draw or click where the image should go."),
         Tool.SIGNATURE: tr("Signature: draw or click where the signature should go."),
         Tool.ERASE: tr("Erase: click an annotation, stamp, note or form field to remove it."),
@@ -89,6 +96,7 @@ def _tool_hint(tool: Tool) -> str:
         Tool.ARROW: tr("Arrow: drag from the tail to the tip."),
         Tool.NOTE: tr("Note: click to add a sticky note, or click a note to edit it."),
         Tool.STAMP: tr("Stamp: draw or click where the stamp should go."),
+        Tool.STICKER: tr("Sticker: draw or click where the sticker should go."),
         Tool.REDACT: tr("Redact: drag over the content to remove. Apply the marks with Document › Apply "
                         "redactions."),
         Tool.CROP: tr("Crop: drag the area to keep (applies to the selected pages)."),
@@ -98,30 +106,12 @@ def _tool_hint(tool: Tool) -> str:
     }[tool]
 
 
-def _rotate_icon(widget: QWidget, clockwise: bool) -> QIcon:
-    """A circular-arrow icon (no font glyph needed)."""
-    pix = QPixmap(64, 64)
-    pix.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    color = widget.palette().color(QPalette.ColorRole.WindowText)
-    p.setPen(QPen(color, 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
-    if not clockwise:
-        p.translate(64, 0)
-        p.scale(-1, 1)
-    cx = cy = 32
-    r = 20
-    start, span = 60, -280  # clockwise from upper right, leaving a gap at the top
-    p.drawArc(QRectF(cx - r, cy - r, 2 * r, 2 * r), start * 16, span * 16)
-    end = math.radians(start + span)
-    tip = QPointF(cx + r * math.cos(end), cy - r * math.sin(end))
-    forward = QPointF(math.sin(end), math.cos(end))  # direction of clockwise travel
-    radial = QPointF(math.cos(end), -math.sin(end))
-    p.setBrush(color)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawPolygon(QPolygonF([tip + forward * 14, tip + radial * 11, tip - radial * 11]))
-    p.end()
-    return QIcon(pix)
+_TOOL_ICONS = {
+    Tool.BROWSE: "browse", Tool.SELECT: "select", Tool.ADD_TEXT: "text", Tool.EDIT_TEXT: "edit_text",
+    Tool.EDIT_PARAGRAPH: "paragraph", Tool.HIGHLIGHT: "highlight", Tool.PEN: "pen", Tool.RECT: "rect",
+    Tool.ELLIPSE: "ellipse", Tool.LINE: "line", Tool.ARROW: "arrow", Tool.NOTE: "note", Tool.STAMP: "stamp",
+    Tool.STICKER: "sticker", Tool.IMAGE: "image", Tool.SIGNATURE: "signature", Tool.REDACT: "redact",
+    Tool.ERASE: "erase", Tool.CROP: "crop", Tool.FORM_FIELD: "form"}
 
 
 class MainWindow(QMainWindow):
@@ -134,6 +124,8 @@ class MainWindow(QMainWindow):
         self._text_cache: dict[tuple[str, int], tuple[int, list]] = {}
         self._hits: list[SearchHit] = []
         self._hit_index: int | None = None
+        self._icon_targets: list[tuple] = []  # (object with setIcon, icon name), renewed with the theme
+        self._presentation: PresentationWindow | None = None
 
         self.view = PageView()
         self.view.hover_provider = self._hover_rect
@@ -141,6 +133,7 @@ class MainWindow(QMainWindow):
         self.view.pointClicked.connect(self._on_click)
         self.view.strokeDrawn.connect(self._on_stroke)
         self.view.lineDrawn.connect(self._on_line)
+        self.view.shapeDrawn.connect(self._on_shape)
         self.view.select_provider = lambda pno, x, y: self.doc.object_at(pno, x, y)
         self.view.objectSelected.connect(self._on_selection)
         self.view.objectChanged.connect(self._on_object_changed)
@@ -150,6 +143,11 @@ class MainWindow(QMainWindow):
         self.view.zoomChanged.connect(lambda _z: self._update_status())
         self.view.pen_color = QColor(self.settings.value("pen_color", "#1d4ed8"))
         self.view.pen_width = float(self.settings.value("pen_width", 2))
+        self.view.reading_mode = str(self.settings.value("reading_mode", reading.NORMAL))
+        self.highlight_strip = ColorStrip(self.view)
+        self.highlight_strip.set_color(self._highlight_color())
+        self.highlight_strip.colorChosen.connect(
+            lambda color: self.settings.setValue("highlight_color", color.name()))
 
         self.sig_bar = QFrame()
         self.sig_bar.setObjectName("sigBar")
@@ -168,12 +166,10 @@ class MainWindow(QMainWindow):
         bar_lay.addWidget(verify_btn)
         self.sig_bar.hide()
 
-        # Start screen: how to open a file, and the recently opened ones as links.
-        self.empty = QLabel()
-        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty.setTextFormat(Qt.TextFormat.RichText)
-        self.empty.setStyleSheet("font-size: 14px;")
-        self.empty.linkActivated.connect(lambda href: self._open_recent(self._recent_files()[int(href)]))
+        self.start = StartPage()
+        self.start.openRequested.connect(self.open_dialog)
+        self.start.actionRequested.connect(self._start_action)
+        self.start.recentRequested.connect(self._open_recent)
 
         self.find_bar = FindBar()
         self.find_bar.searchRequested.connect(self._search)
@@ -190,7 +186,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.sig_bar)
         lay.addWidget(self.find_bar)
         lay.addWidget(self.view, 1)
-        lay.addWidget(self.empty, 1)
+        lay.addWidget(self.start, 1)
         self.setCentralWidget(central)
 
         self._build_pages_dock()
@@ -209,10 +205,22 @@ class MainWindow(QMainWindow):
         if geometry is not None:
             self.restoreGeometry(geometry)
         self._set_tool(Tool.BROWSE)
+        self.start.set_recent(self._recent_files())
+        for w in (self.pages_dock, self.bookmarks_dock, self.tools_bar):  # nothing to use them on yet
+            w.hide()
         self._refresh_ui()
+        theme.changed.connect(self._renew_icons)
         self._follow_moved_folder()
 
     # ---- construction ------------------------------------------------------
+
+    def _set_icon(self, target, name: str):
+        target.setIcon(icons.icon(name))
+        self._icon_targets.append((target, name))
+
+    def _renew_icons(self):
+        for target, name in self._icon_targets:
+            target.setIcon(icons.icon(name))
 
     def _build_pages_dock(self):
         self.thumbs = ThumbnailList()
@@ -221,17 +229,18 @@ class MainWindow(QMainWindow):
         buttons = QHBoxLayout()
         buttons.setSpacing(2)
         self._page_buttons = []
-        SP = QStyle.StandardPixmap
         for icon, tip, slot in (
-            (_rotate_icon(self, clockwise=False), tr("Rotate left (selected pages)"), lambda: self._rotate(-90)),
-            (_rotate_icon(self, clockwise=True), tr("Rotate right (selected pages)"), lambda: self._rotate(90)),
-            (self.style().standardIcon(SP.SP_ArrowUp), tr("Move up"), lambda: self._move(-1)),
-            (self.style().standardIcon(SP.SP_ArrowDown), tr("Move down"), lambda: self._move(1)),
-            (self.style().standardIcon(SP.SP_TrashIcon), tr("Delete selected pages"), self._delete_pages),
+            ("rotate_left", tr("Rotate left (selected pages)"), lambda: self._rotate(-90)),
+            ("rotate_right", tr("Rotate right (selected pages)"), lambda: self._rotate(90)),
+            ("up", tr("Move up"), lambda: self._move(-1)),
+            ("down", tr("Move down"), lambda: self._move(1)),
+            ("trash", tr("Delete selected pages"), self._delete_pages),
         ):
             b = QToolButton()
-            b.setIcon(icon)
+            self._set_icon(b, icon)
+            b.setIconSize(icons.ICON_SIZE)
             b.setToolTip(tip)
+            b.setAccessibleName(tip)
             b.clicked.connect(slot)
             buttons.addWidget(b)
             self._page_buttons.append(b)
@@ -239,7 +248,7 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(host)
         v.setContentsMargins(2, 2, 2, 2)
         v.addLayout(buttons)
-        v.addWidget(self.thumbs, 1)
+        v.addWidget(self.thumbs, 1, Qt.AlignmentFlag.AlignHCenter)
         dock = QDockWidget(tr("Pages"), self)
         dock.setObjectName("pagesDock")
         dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
@@ -275,7 +284,7 @@ class MainWindow(QMainWindow):
     def _action(self, text, slot, shortcut=None, icon=None, tip=None) -> QAction:
         a = QAction(text, self)
         if icon is not None:
-            a.setIcon(self.style().standardIcon(icon))
+            self._set_icon(a, icon)
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
         if tip:
@@ -284,16 +293,15 @@ class MainWindow(QMainWindow):
         return a
 
     def _build_actions(self):
-        SP = QStyle.StandardPixmap
-        self.act_open = self._action(tr("Open…"), self.open_dialog, QKeySequence.StandardKey.Open, SP.SP_DialogOpenButton)
-        self.act_save = self._action(tr("Save"), self.save, QKeySequence.StandardKey.Save, SP.SP_DialogSaveButton)
+        self.act_open = self._action(tr("Open…"), self.open_dialog, QKeySequence.StandardKey.Open, "open")
+        self.act_save = self._action(tr("Save"), self.save, QKeySequence.StandardKey.Save, "save")
         self.act_save_as = self._action(tr("Save as…"), self.save_as, QKeySequence.StandardKey.SaveAs)
         self.act_insert = self._action(tr("Insert pages from another PDF…"), self.insert_pdf)
         self.act_extract = self._action(tr("Save selected pages as a separate PDF…"), self.extract_pages)
         self.act_print = self._action(tr("Print…"), self.print_doc, QKeySequence.StandardKey.Print)
         self.act_quit = self._action(tr("Quit"), self.close, QKeySequence.StandardKey.Quit)
-        self.act_undo = self._action(tr("Undo"), self.undo, QKeySequence.StandardKey.Undo, SP.SP_ArrowBack)
-        self.act_redo = self._action(tr("Redo"), self.redo, "Ctrl+Y", SP.SP_ArrowForward)
+        self.act_undo = self._action(tr("Undo"), self.undo, QKeySequence.StandardKey.Undo, "undo")
+        self.act_redo = self._action(tr("Redo"), self.redo, "Ctrl+Y", "redo")
         self.act_zoom_in = self._action(tr("Zoom in"), lambda: self.view.set_zoom(self.view.zoom * 1.2),
                                         QKeySequence.StandardKey.ZoomIn)
         self.act_zoom_out = self._action(tr("Zoom out"), lambda: self.view.set_zoom(self.view.zoom / 1.2),
@@ -301,15 +309,14 @@ class MainWindow(QMainWindow):
         self.act_fit = self._action(tr("Fit width"), self.view.fit_width, "Ctrl+0")
         self.act_actual = self._action(tr("Actual size"), lambda: self.view.set_zoom(1.0), "Ctrl+1")
         self.act_signatures = self._action(tr("My signatures…"), self.manage_signatures)
-        self.act_digital = self._action(tr("Sign digitally…"), self.digital_sign)
+        self.act_digital = self._action(tr("Sign digitally…"), self.digital_sign, icon="signature")
         self.act_new_cert = self._action(tr("Create new digital ID…"), self.new_certificate)
         self.act_verify = self._action(tr("Verify signatures"), self.verify_signatures)
         self.act_about = self._action(tr("About"), lambda: QMessageBox.about(self, APP_NAME, dialogs.about_html()))
         self.act_forms = self.forms_dock.toggleViewAction()
         self.act_forms.setText(tr("Form fields"))
-        self.act_bookmarks = self.bookmarks_dock.toggleViewAction()
-        self.act_bookmarks.setText(tr("Bookmarks"))
-        self.act_find = self._action(tr("Find…"), self.find, QKeySequence.StandardKey.Find)
+        self.act_bookmarks = self._action(tr("Bookmarks"), self.bookmarks_dock.raise_)
+        self.act_find = self._action(tr("Find…"), self.find, QKeySequence.StandardKey.Find, "search")
         self.act_export_images = self._action(tr("Export pages as images…"), self.export_images)
         self.act_compress = self._action(tr("Reduce file size…"), self.compress)
         self.act_apply_redactions = self._action(tr("Apply redactions…"), self.apply_redactions)
@@ -318,10 +325,10 @@ class MainWindow(QMainWindow):
         self.act_reset_crop = self._action(tr("Remove crop (selected pages)"), self.reset_crop)
         self.act_palette = self._action(tr("Command palette…"), lambda: palette.run_palette(self), "Ctrl+K",
                                         tip=tr("Find any command by typing part of its name"))
-        self.act_merge = self._action(tr("Merge PDFs…"), lambda: self.merge_pdfs())
-        self.act_split = self._action(tr("Split into separate PDFs…"), self.split_pdf)
-        self.act_images_to_pdf = self._action(tr("Create PDF from images…"), lambda: self.images_to_pdf())
-        self.act_protect = self._action(tr("Protect with password…"), self.protect_pdf)
+        self.act_merge = self._action(tr("Merge PDFs…"), lambda: self.merge_pdfs(), icon="merge")
+        self.act_split = self._action(tr("Split into separate PDFs…"), self.split_pdf, icon="split")
+        self.act_images_to_pdf = self._action(tr("Create PDF from images…"), lambda: self.images_to_pdf(), icon="image")
+        self.act_protect = self._action(tr("Protect with password…"), self.protect_pdf, icon="lock")
         self.act_unlock = self._action(tr("Remove password…"), self.unlock_pdf,
                                        tip=tr("Save a copy without the password and permission restrictions"))
         self.act_repair = self._action(tr("Repair a damaged PDF…"), self.repair_pdf)
@@ -334,6 +341,20 @@ class MainWindow(QMainWindow):
         }
         for a in self.act_shortcuts.values():
             a.setCheckable(True)
+
+        self.act_present = self._action(tr("Present"), self.present, "F5", "present",
+                                        tr("Show the pages full screen, with a laser pointer (L)"))
+        self.reading_actions = self._choice_actions(
+            ((reading.NORMAL, tr("Normal colors")), (reading.NIGHT, tr("Night")), (reading.SEPIA, tr("Sepia"))),
+            self.view.reading_mode, self._set_reading_mode)
+        self.theme_actions = self._choice_actions(
+            ((theme.DEFAULT, tr("Same as Windows")), ("forest", tr("Forest")), ("paper", tr("Paper")),
+             ("night", tr("Midnight"))),
+            str(self.settings.value("theme", theme.DEFAULT)), self._set_theme)
+        self.act_celebrate = self._action(tr("Falling leaves after signing"),
+                                          lambda on: self.settings.setValue("celebrate", "true" if on else "false"))
+        self.act_celebrate.setCheckable(True)
+        self.act_celebrate.setChecked(str(self.settings.value("celebrate", "true")) == "true")
 
         self.tool_group = QActionGroup(self)
         self.tool_actions: dict[Tool, QAction] = {}
@@ -351,6 +372,7 @@ class MainWindow(QMainWindow):
             (Tool.ARROW, tr("Arrow"), "A"),
             (Tool.NOTE, tr("Note"), "N"),
             (Tool.STAMP, tr("Stamp"), "M"),
+            (Tool.STICKER, tr("Sticker"), "K"),
             (Tool.IMAGE, tr("Image"), "I"),
             (Tool.SIGNATURE, tr("Signature"), "S"),
             (Tool.REDACT, tr("Redact"), "D"),
@@ -363,21 +385,39 @@ class MainWindow(QMainWindow):
             a.setShortcut(QKeySequence(key))
             a.setToolTip(f"{text} ({key})\n{_tool_hint(tool)}")
             a.triggered.connect(lambda _c=False, t=tool: self._set_tool(t))
+            self._set_icon(a, _TOOL_ICONS[tool])
             self.tool_group.addAction(a)
             self.tool_actions[tool] = a
+        self.tool_actions[Tool.ADD_TEXT].setIconText(tr("Text"))
+        self.act_digital.setIconText(tr("Sign"))
+        self.tool_actions[Tool.STICKER].triggered.connect(self._pick_sticker)
 
         self.doc_actions = [self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
                             self.act_digital, self.act_verify, self.act_find, self.act_export_images,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
                             self.act_header_footer, self.act_reset_crop, self.act_split, self.act_protect,
-                            self.act_unlock, *self.tool_actions.values()]
+                            self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms, *self.tool_actions.values()]
+
+    def _choice_actions(self, choices, current: str, slot) -> dict[str, QAction]:
+        """Checkable, mutually exclusive actions, by value; an unknown current value selects the first."""
+        group = QActionGroup(self)
+        actions: dict[str, QAction] = {}
+        for value, label in choices:
+            a = QAction(label, self)
+            a.setCheckable(True)
+            a.triggered.connect(lambda _c=False, v=value: slot(v))
+            group.addAction(a)
+            actions[value] = a
+        actions.get(current, next(iter(actions.values()))).setChecked(True)
+        return actions
 
     def _tool_menu_button(self, text: str, tools: list[Tool]) -> QToolButton:
         """A toolbar button that shows the last tool chosen from its menu."""
         button = QToolButton()
         button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        button.setIconSize(icons.ICON_SIZE)
         menu = QMenu(text, button)
         for tool in tools:
             menu.addAction(self.tool_actions[tool])
@@ -412,7 +452,7 @@ class MainWindow(QMainWindow):
                                      Tool.IMAGE, Tool.ERASE)])
         m = mb.addMenu(tr("&Comment"))
         m.addActions([T[t] for t in (Tool.HIGHLIGHT, Tool.PEN, Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW,
-                                     Tool.NOTE, Tool.STAMP)])
+                                     Tool.NOTE, Tool.STAMP, Tool.STICKER)])
         m = mb.addMenu(tr("&Document"))
         m.addActions([T[Tool.CROP], self.act_reset_crop])
         m.addSeparator()
@@ -432,7 +472,13 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual])
         m.addSeparator()
+        m.addAction(self.act_present)
+        m.addMenu(tr("Reading colors")).addActions(list(self.reading_actions.values()))
+        m.addSeparator()
         m.addActions([self.act_bookmarks, self.act_forms])
+        m.addSeparator()
+        m.addMenu(tr("Theme")).addActions(list(self.theme_actions.values()))
+        m.addAction(self.act_celebrate)
         m = mb.addMenu(tr("&Signatures"))
         m.addActions([self.act_signatures, self.tool_actions[Tool.SIGNATURE]])
         m.addSeparator()
@@ -461,7 +507,8 @@ class MainWindow(QMainWindow):
         tools = QToolBar(tr("Tools"))
         tools.setObjectName("toolsToolbar")
         tools.setMovable(False)
-        tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        tools.setIconSize(icons.ICON_SIZE)
         for a in (self.act_open, self.act_save, None, self.act_undo, self.act_redo, None):
             if a is None:
                 tools.addSeparator()
@@ -472,28 +519,42 @@ class MainWindow(QMainWindow):
         tools.addWidget(self._tool_menu_button(tr("Edit text"), [Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH]))
         tools.addActions([T[Tool.HIGHLIGHT], T[Tool.PEN]])
         tools.addWidget(self._tool_menu_button(tr("Shapes"), [Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW]))
-        tools.addActions([T[Tool.NOTE], T[Tool.STAMP]])
+        tools.addActions([T[Tool.NOTE], T[Tool.STAMP], T[Tool.STICKER]])
         tools.addWidget(self._tool_menu_button(tr("Insert"), [Tool.IMAGE, Tool.SIGNATURE]))
         tools.addActions([T[Tool.REDACT], T[Tool.ERASE]])
-        tools.addSeparator()
-        sign_btn = QToolButton()
-        sign_btn.setDefaultAction(self.act_digital)
-        sign_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-        sign_btn.setStyleSheet("QToolButton { font-weight: bold; }")
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        tools.addWidget(spacer)
+        sign_btn = QPushButton(self.act_digital.iconText())
+        sign_btn.setObjectName("primaryButton")
+        sign_btn.setToolTip(tr("Sign digitally…"))
+        sign_btn.clicked.connect(self.act_digital.trigger)
         tools.addWidget(sign_btn)
         self.addToolBar(tools)
+        self.tools_bar = tools
         self.addToolBarBreak()
         self.props_bar = self._build_properties_bar()
         self.addToolBar(self.props_bar)
 
     def _build_zoom_controls(self) -> QWidget:
-        """− [zoom ▾] + in the status bar."""
+        """Reading colors, presentation and − [zoom ▾] + in the status bar."""
         host = QWidget()
         lay = QHBoxLayout(host)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self.reading_btn = QToolButton()
+        self._set_icon(self.reading_btn, "moon")
+        self.reading_btn.setToolTip(tr("Reading colors"))
+        self.reading_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self.reading_btn)
+        menu.addActions(list(self.reading_actions.values()))
+        self.reading_btn.setMenu(menu)
+        present_btn = QToolButton()
+        self._set_icon(present_btn, "present")
+        present_btn.setToolTip(tr("Present") + " (F5)")
+        present_btn.clicked.connect(self.act_present.trigger)
         out_btn = QToolButton()
-        out_btn.setText("−")
+        self._set_icon(out_btn, "minus")
         out_btn.setToolTip(tr("Zoom out") + f" ({self.act_zoom_out.shortcut().toString()})")
         out_btn.setAutoRaise(True)
         out_btn.clicked.connect(self.act_zoom_out.trigger)
@@ -509,13 +570,14 @@ class MainWindow(QMainWindow):
             menu.addAction(tr("{percent}%", percent=percent), lambda p=percent: self.view.set_zoom(p / 100))
         self.zoom_btn.setMenu(menu)
         in_btn = QToolButton()
-        in_btn.setText("+")
+        self._set_icon(in_btn, "plus")
         in_btn.setToolTip(tr("Zoom in") + f" ({self.act_zoom_in.shortcut().toString()})")
         in_btn.setAutoRaise(True)
         in_btn.clicked.connect(self.act_zoom_in.trigger)
-        for w in (out_btn, self.zoom_btn, in_btn):
+        self._zoom_buttons = [self.reading_btn, present_btn, out_btn, self.zoom_btn, in_btn]
+        for w in self._zoom_buttons:
+            w.setAccessibleName(w.toolTip())
             lay.addWidget(w)
-        self._zoom_buttons = [out_btn, self.zoom_btn, in_btn]
         return host
 
     def _build_properties_bar(self) -> QToolBar:
@@ -581,9 +643,7 @@ class MainWindow(QMainWindow):
         self.act_redo.setEnabled(has_doc and self.doc.can_redo())
         self.act_unlock.setEnabled(has_doc and self.doc.is_encrypted)
         self.view.setVisible(has_doc)
-        self.empty.setVisible(not has_doc)
-        if not has_doc:
-            self._update_empty()
+        self.start.setVisible(not has_doc)
         if has_doc:
             name = os.path.basename(self.doc.path) if self.doc.path else tr("Untitled")
             self.setWindowTitle(f"{name}{' •' if self.doc.dirty else ''} — {APP_NAME}")
@@ -643,7 +703,9 @@ class MainWindow(QMainWindow):
             if checked:
                 checked.setChecked(False)
         self._update_props_bar()
-        self.statusBar().showMessage(_tool_hint(tool))
+        self.highlight_strip.setVisible(tool == Tool.HIGHLIGHT)
+        if self.doc:
+            self.statusBar().showMessage(_tool_hint(tool))
 
     # ---- properties bar ----------------------------------------------------------
     # With an object selected the bar edits that object; otherwise it holds the defaults for new items.
@@ -791,13 +853,56 @@ class MainWindow(QMainWindow):
                 text = dlg.text.toPlainText()
                 if self._run(lambda: self.doc.set_note_text(obj.page, obj.xref, text), [obj.page]) and text.strip():
                     self._reselect(obj.page, obj.rect)
-        elif obj.kind == "annot" and obj.subtype == "Stamp":
+        elif obj.kind == "annot" and obj.subtype == "Stamp" and not obj.sticker:
             color = QColor.fromRgbF(*obj.stroke) if obj.stroke else QColor("#c81e1e")
-            dlg = dialogs.StampDialog(self, self.doc.object_text(obj), color)
-            if dlg.exec():
+            dlg = dialogs.StampDialog(self, self.doc.object_text(obj), color, self._saved_stamps())
+            accepted = dlg.exec()
+            self.settings.setValue("saved_stamps", json.dumps(dlg.saved))
+            if accepted:
                 text, new_color = dlg.text.currentText(), dialogs.rgb(dlg.color.color)
                 if self._run(lambda: self.doc.set_stamp_text(obj, text, new_color), [obj.page]):
                     self._reselect(obj.page, obj.rect)
+
+    # ---- colors, stamps and stickers ---------------------------------------------
+
+    def _highlight_color(self) -> QColor:
+        color = QColor(str(self.settings.value("highlight_color", "#ffe600")))
+        return color if color.isValid() else QColor("#ffe600")
+
+    def _saved_stamps(self) -> list[tuple[str, str]]:
+        try:
+            return [(str(text), str(color)) for text, color in json.loads(self.settings.value("saved_stamps", "[]"))]
+        except (TypeError, ValueError):
+            return []
+
+    def _pick_sticker(self):
+        """Choose the sticker first; the tool then places it with every click."""
+        button = self.tools_bar.widgetForAction(self.tool_actions[Tool.STICKER])
+        picker = StickerPicker(self)
+        picker.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        picker.picked.connect(lambda name: self.settings.setValue("sticker", name))
+        picker.popup_below(button if button.isVisible() else self.tools_bar)
+
+    # ---- appearance and presentation ---------------------------------------------
+
+    def _set_theme(self, preference: str):
+        self.settings.setValue("theme", preference)
+        theme.apply(QApplication.instance(), preference)
+
+    def _set_reading_mode(self, mode: str):
+        self.settings.setValue("reading_mode", mode)
+        self.view.set_reading_mode(mode)
+
+    def present(self):
+        self.view.finish_inline(commit=True)
+        self._presentation = PresentationWindow(self.doc, self.view.current_page(), self)
+        self._presentation.closed.connect(self._presentation_closed)
+        self._presentation.showFullScreen()
+
+    def _presentation_closed(self, pno: int):
+        self._presentation = None  # it deletes itself
+        self.view.go_to(pno)
+        self.activateWindow()
 
     def _last_dir(self) -> str:
         return self.settings.value(
@@ -828,8 +933,7 @@ class MainWindow(QMainWindow):
 
     def _set_recent_files(self, paths: list[str]):
         self.settings.setValue("recent_files", paths[: self.MAX_RECENT])
-        if self.doc is None:
-            self._update_empty()
+        self.start.set_recent(self._recent_files())
 
     def _add_recent(self, path: str):
         path = os.path.abspath(path)
@@ -860,25 +964,30 @@ class MainWindow(QMainWindow):
         if self._confirm_discard():
             self.open_path(path)
 
-    def _update_empty(self):
-        """The start screen: how to open a file and the recent files as links."""
-        parts = [f"<p style='color: gray; font-size: 15px'>"
-                 f"{html.escape(tr('Press Ctrl+O to open a PDF or drag a file here.'))}</p>"]
-        paths = self._recent_files()
-        if paths:
-            parts.append(f"<p style='margin-top: 24px'><b>{html.escape(tr('Recent files'))}</b></p>")
-            for i, path in enumerate(paths):
-                folder = os.path.dirname(path)
-                parts.append(f"<p style='margin: 4px'><a href='{i}'>{html.escape(os.path.basename(path))}</a>"
-                             f"<br><span style='color: gray; font-size: 11px'>{html.escape(folder)}</span></p>")
-        self.empty.setText("".join(parts))
+    def _start_action(self, name: str):
+        """A task card on the start page. Tasks on an existing document ask for the document first."""
+        if name == "merge":
+            self.merge_pdfs()
+        elif name == "images":
+            self.images_to_pdf()
+        elif name == "split" and self.open_dialog():
+            self.split_pdf()
+        elif name == "protect" and self.open_dialog():
+            self.protect_pdf()
+        elif name == "sign":
+            card = QApplication.focusWidget() or self.start
+            menu = QMenu(self)
+            menu.addAction(self.tool_actions[Tool.SIGNATURE].icon(), tr("Handwritten signature"),
+                           lambda: self.open_dialog() and self._set_tool(Tool.SIGNATURE))
+            menu.addAction(icons.icon("lock"), tr("Digital signature with a certificate"),
+                           lambda: self.open_dialog() and self.digital_sign())
+            menu.exec(card.mapToGlobal(QPoint(0, card.height() + 4)))
 
-    def open_dialog(self):
+    def open_dialog(self) -> bool:
         if not self._confirm_discard():
-            return
+            return False
         path, _ = QFileDialog.getOpenFileName(self, tr("Open PDF"), self._last_dir(), _pdf_filter())
-        if path:
-            self.open_path(path)
+        return bool(path) and self.open_path(path)
 
     def open_path(self, path: str, data: bytes | None = None, password: str | None = None) -> bool:
         try:
@@ -904,6 +1013,10 @@ class MainWindow(QMainWindow):
                 return False
         if self.doc:
             self.doc.close()
+        else:
+            for w in (self.pages_dock, self.bookmarks_dock, self.tools_bar):
+                w.show()
+            self.resizeDocks([self.pages_dock], [200], Qt.Orientation.Horizontal)
         self.doc = doc
         self.settings.setValue("last_dir", os.path.dirname(doc.path))
         self._add_recent(doc.path)
@@ -913,12 +1026,14 @@ class MainWindow(QMainWindow):
         self.view.set_document(doc)
         self.thumbs.set_document(doc)
         self._set_tool(Tool.BROWSE)
-        self.view.fit_width()
         self._load_form_fields(show_if_any=True)
         self._load_bookmarks()
         (self.bookmarks_dock if doc.bookmarks() else self.pages_dock).raise_()
         self._update_signature_bar()
         self._refresh_ui()
+        self.layout().activate()  # panels may just have appeared: fit the width that is left
+        self.centralWidget().layout().activate()
+        self.view.fit_width(limit=1.5)
         return True
 
     def _update_signature_bar(self):
@@ -1234,6 +1349,16 @@ class MainWindow(QMainWindow):
                                             self.view.pen_width, arrow, dashed=self._default_dashed(),
                                             opacity=self._default_opacity()), [pno])
 
+    def _on_shape(self, pno: int, shape):
+        """The pen stroke was held at the end and recognized: add the clean shape instead."""
+        color, width, opacity = dialogs.rgb(self.view.pen_color), self.view.pen_width, self._default_opacity()
+        if shape.rect is not None:
+            self._run(lambda: self.doc.add_shape(pno, shape.kind, pymupdf.Rect(shape.rect), color, width,
+                                                 opacity=opacity), [pno])
+        else:
+            self._run(lambda: self.doc.add_line(pno, shape.start, shape.end, color, width, shape.kind == "arrow",
+                                                opacity=opacity), [pno])
+
     @staticmethod
     def _box_at(rect: pymupdf.Rect, width: float, aspect: float, page_size) -> pymupdf.Rect:
         """Use the drawn rect, or a default-size box centred on a click."""
@@ -1250,7 +1375,8 @@ class MainWindow(QMainWindow):
         size = self.doc.page_size(pno)
         if tool == Tool.HIGHLIGHT:
             if rect.width >= 3 and rect.height >= 3:
-                self._run(lambda: self.doc.add_highlight(pno, rect), [pno])
+                self._run(lambda: self.doc.add_highlight(pno, rect, dialogs.rgb(self._highlight_color())),
+                          [pno])
         elif tool == Tool.IMAGE:
             path, _ = QFileDialog.getOpenFileName(self, tr("Choose image"), self._last_dir(),
                                                   tr("Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.heic *.heif)"))
@@ -1285,14 +1411,22 @@ class MainWindow(QMainWindow):
                       [pno])
         elif tool == Tool.STAMP:
             dlg = dialogs.StampDialog(self, self.settings.value("stamp_text", ""),
-                                      QColor(self.settings.value("stamp_color", "#c81e1e")))
-            if not dlg.exec():
+                                      QColor(self.settings.value("stamp_color", "#c81e1e")), self._saved_stamps())
+            accepted = dlg.exec()
+            self.settings.setValue("saved_stamps", json.dumps(dlg.saved))
+            if not accepted:
                 return
             text = dlg.text.currentText().strip()
             self.settings.setValue("stamp_text", text)
             self.settings.setValue("stamp_color", dlg.color.color.name())
             box = self._box_at(rect, 160, 3.2, size)
             self._run(lambda: self.doc.add_stamp(pno, box, text, dialogs.rgb(dlg.color.color)), [pno])
+        elif tool == Tool.STICKER:
+            box = self._box_at(rect, 48, 1.0, size)
+            name = str(self.settings.value("sticker", "star"))
+            if name not in stickers.STICKERS:
+                name = "star"
+            self._run(lambda: self.doc.add_sticker(pno, box, name), [pno])
         elif tool == Tool.REDACT:
             if rect.width >= 2 and rect.height >= 2:
                 self._run(lambda: self.doc.mark_redactions([(pno, rect)]), [pno])
@@ -1732,6 +1866,8 @@ class MainWindow(QMainWindow):
         self.open_path(path, data, password)
         self.statusBar().showMessage(tr("Signed and saved: {path}", path=path), 6000)
         self.verify_signatures()
+        if self.act_celebrate.isChecked():
+            celebrate(self)
 
     def verify_signatures(self):
         if not self.doc:
