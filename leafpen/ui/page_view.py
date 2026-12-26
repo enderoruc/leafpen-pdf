@@ -39,10 +39,11 @@ class Tool(Enum):
     FORM_FIELD = auto()
     SELECT = auto()
     STICKER = auto()
+    HANDWRITING = auto()
 
 
 RECT_TOOLS = {Tool.HIGHLIGHT, Tool.IMAGE, Tool.SIGNATURE, Tool.DIGITAL_SIGN, Tool.RECT, Tool.ELLIPSE,
-              Tool.STAMP, Tool.STICKER, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD}
+              Tool.STAMP, Tool.STICKER, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD, Tool.HANDWRITING}
 LINE_TOOLS = {Tool.LINE, Tool.ARROW}
 CLICK_TOOLS = {Tool.ADD_TEXT, Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
 HOVER_TOOLS = {Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
@@ -504,7 +505,9 @@ class PageView(QScrollArea):
 
     def screen_pen_color(self) -> QColor:
         """The pen color as it will look on the page in the current reading mode."""
-        c = self.pen_color
+        return self.screen_color(self.pen_color)
+
+    def screen_color(self, c: QColor) -> QColor:
         return QColor(*reading.recolor_one(self.reading_mode, (c.red(), c.green(), c.blue())))
 
     # ---- navigation & zoom -------------------------------------------------

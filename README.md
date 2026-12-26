@@ -29,6 +29,13 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
   Drop several PDFs on the window to merge them, or images to make a PDF. iPhone photos (HEIC) work too
 - **Read and present**: night and sepia reading colors (on screen only, the file is not changed), and a full-screen
   presentation (F5) with a laser pointer
+- **Gravity** (G): every letter on the page comes loose, falls and piles up; stir them, shake the window, and press G
+  again to put them all back. The document is never changed
+- **Invisible ink** (U): leave a message on the page that only shows up under Leafpen's UV torch, with a password if you
+  like. Without a password it is hidden, not secret
+- **Your handwriting** (W): write each letter once, and Leafpen writes any text the way you do, also into form fields.
+  Your letters are stored only on your computer
+- **Clips** (Ctrl+Shift+G): save the last seconds as a GIF to share, with the document's text blurred if you want
 - **Themes**: Forest, Paper and Midnight, or the same as Windows (View › Theme)
 - **Search** (Ctrl+F), **command palette** (Ctrl+K), undo/redo, recent files, and password-protected PDFs
 - **English and Türkçe** interface, following your Windows language (Help › Language to change)

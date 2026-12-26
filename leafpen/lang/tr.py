@@ -689,4 +689,184 @@ MESSAGES = {
     "Save this stamp": "Bu damgayı kaydet",
     "Stamps you save appear here.": "Kaydettiğiniz damgalar burada görünür.",
     "Stamp preview": "Damga önizlemesi",
+
+    # --- fun: menu, panel, gravity, invisible ink ---
+    "F&un": "Eğ&lence",
+    "Fun": "Eğlence",
+    "Gravity, UV torch, your handwriting…": "Yerçekimi, UV feneri, el yazınız…",
+    "Gravity": "Yerçekimi",
+    "All letters fall down. Stir them, shake the window, put them back.":
+        "Bütün harfler düşer. Karıştırın, pencereyi sallayın, sonra geri toplayın.",
+    "Gravity: let the letters fall": "Yerçekimi: harfleri düşür",
+    "All letters on the page fall down. Press G again to put them back.":
+        "Sayfadaki bütün harfler düşer. Geri toplamak için yeniden G'ye basın.",
+    "Gravity is on. G, Esc or Ctrl+Z puts every letter back. The document is not changed.":
+        "Yerçekimi açık. G, Esc veya Ctrl+Z her harfi yerine koyar. Belge değişmez.",
+    "Stir with the mouse  ·  Hold to gather, let go to throw  ·  Shake the window  ·  G: put it back":
+        "Fareyle karıştırın  ·  Basılı tutup toplayın, bırakıp fırlatın  ·  Pencereyi sallayın  ·  G: geri "
+        "topla",
+    "There are no letters here that could fall. (On scanned pages the text is part of a picture.)":
+        "Burada düşebilecek harf yok. (Taranmış sayfalarda yazı bir resmin parçasıdır.)",
+    "Animation effects are switched off in Windows, and this is one big animation with a lot of movement. Play "
+    "it anyway?":
+        "Windows'ta animasyon efektleri kapalı; bu ise bol hareketli, büyük bir animasyon. Yine de oynatılsın "
+        "mı?",
+    "Invisible ink": "Görünmez mürekkep",
+    "Hide a message on the page and find it with a UV torch.": "Sayfaya bir mesaj saklayın, UV feneriyle bulun.",
+    "top secret": "çok gizli",
+    "Invisible ink and UV torch": "Görünmez mürekkep ve UV feneri",
+    "Leave a hidden message on the page and find it with a UV light":
+        "Sayfaya gizli bir mesaj bırakın ve UV ışığıyla bulun",
+    "UV torch": "UV feneri",
+    "UV torch: move the light over the page. Esc switches it off.":
+        "UV feneri: ışığı sayfanın üzerinde gezdirin. Esc kapatır.",
+    "Nothing is hidden here yet. Choose Write or Draw and leave a message.":
+        "Burada henüz gizli bir şey yok. Yaz veya Çiz'i seçip bir mesaj bırakın.",
+    "Something is hidden on this page. Move the light over it.":
+        "Bu sayfada gizli bir şey var. Işığı üzerinde gezdirin.",
+    "Something is hidden on page {page}.": "{page}. sayfada gizli bir şey var.",
+    "This PDF contains invisible ink. Click to see it in UV light (U).":
+        "Bu PDF'te görünmez mürekkep var. UV ışığında görmek için tıklayın (U).",
+    "This PDF contains invisible ink. Press U to look at it in UV light.":
+        "Bu PDF'te görünmez mürekkep var. UV ışığında bakmak için U'ya basın.",
+    "Look": "Bak",
+    "Move the light over the page": "Işığı sayfanın üzerinde gezdirin",
+    "Write": "Yaz",
+    "Click on the page and type a secret message": "Sayfaya tıklayıp gizli bir mesaj yazın",
+    "Draw with invisible ink": "Görünmez mürekkeple çizin",
+    "Click a message or drawing to remove it": "Silmek için bir mesaja veya çizime tıklayın",
+    "Size of writing and pen": "Yazı ve kalem kalınlığı",
+    "Hidden, not secret": "Saklı ama korumasız",
+    "Without a password the ink is only hidden: someone with technical tools can find it.\nClick to protect it "
+    "with a password.":
+        "Parola olmadan mürekkep yalnızca gizlidir: teknik araçları olan biri onu bulabilir.\nParolayla korumak "
+        "için tıklayın.",
+    "With password": "Parolalı",
+    "What you write now can only be read with your password":
+        "Şimdi yazdıklarınız yalnızca parolanızla okunabilir",
+    "Locked ink: unlock…": "Kilitli mürekkep: aç…",
+    "This page has invisible ink that needs a password": "Bu sayfada parola isteyen görünmez mürekkep var",
+    "Unlock invisible ink": "Görünmez mürekkebin kilidini aç",
+    "Password for invisible ink": "Görünmez mürekkep parolası",
+    "Enter the password this ink was written with.": "Bu mürekkebin yazıldığı parolayı girin.",
+    "What you write from now on is encrypted and can only be read with this password. Anyone can still see that "
+    "something is hidden.\n\nKeep the password safe: without it nobody can bring the text back.":
+        "Bundan sonra yazdıklarınız şifrelenir ve yalnızca bu parolayla okunabilir. Gizli bir şey olduğu yine "
+        "de görülebilir.\n\nParolayı iyi saklayın: o olmadan yazıyı kimse geri getiremez.",
+    "Password again:": "Parola (tekrar):",
+    "Show password": "Parolayı göster",
+    "The two passwords are different.": "İki parola birbirinden farklı.",
+    "Write without a password from now on? What is already protected stays protected.":
+        "Bundan sonra parolasız yazılsın mı? Daha önce korunanlar korunmaya devam eder.",
+    "Remove all invisible ink…": "Tüm görünmez mürekkebi kaldır…",
+    "Remove all invisible ink from this document, also what is protected with a password? ({count} page(s))":
+        "Parolayla korunanlar da dahil, bu belgedeki tüm görünmez mürekkep kaldırılsın mı? ({count} sayfa)",
+    "Invisible ink removed. Save the document to keep the result.":
+        "Görünmez mürekkep kaldırıldı. Kalıcı olması için belgeyi kaydedin.",
+    "The invisible ink on these pages is removed completely as well.":
+        "Bu sayfalardaki görünmez mürekkep de tamamen kaldırılır.",
+    "This document contains invisible ink. If you want to share the smaller copy, it is safer without "
+    "it.\n\nLeave the invisible ink out of the copy?":
+        "Bu belgede görünmez mürekkep var. Küçültülen kopyayı paylaşacaksanız mürekkepsiz olması daha "
+        "güvenlidir.\n\nGörünmez mürekkep kopyaya alınmasın mı?",
+    "Leafpen learns your letters and writes any text like you.":
+        "Leafpen harflerinizi öğrenir ve her metni sizin gibi yazar.",
+    "My handwriting…": "El yazım…",
+    "Write each letter once, and Leafpen writes any text in your handwriting":
+        "Her harfi bir kez yazın, Leafpen her metni sizin el yazınızla yazsın",
+    "Write in my handwriting": "El yazımla yaz",
+    "Your handwriting: click or draw where the text should go, or click a form field.":
+        "El yazınız: metnin geleceği yere tıklayın ya da alan çizin; bir form alanına da tıklayabilirsiniz.",
+    "Clip": "Klip",
+    "Save the last seconds as a GIF, ready to share.": "Son saniyeleri paylaşıma hazır bir GIF olarak kaydedin.",
+    "Save the last seconds as a GIF. If nothing was recorded, start recording now.":
+        "Son saniyeleri GIF olarak kaydedin. Kayıt yoksa şimdi başlatır.",
+    "Record the page view": "Sayfa görünümünü kaydet (video)",
+    "Recording the page view. Ctrl+Shift+G stops and saves the last seconds.":
+        "Sayfa görünümü kaydediliyor. Ctrl+Shift+G durdurur ve son saniyeleri kaydeder.",
+    "{base}_clip": "{base}_klip",
+    "There is too much invisible ink on this page.": "Bu sayfada çok fazla görünmez mürekkep var.",
+
+    # --- fun: your handwriting ---
+    "Drawing box for {letter}": "{letter} için çizim kutusu",
+    "Clear this letter": "Bu harfi sil",
+    "Write another version": "Bir başka biçimini yazın",
+    "Your handwriting preview": "El yazınızın önizlemesi",
+    "Write a few letters above and watch them appear here.":
+        "Yukarıya birkaç harf yazın, burada belirmelerini izleyin.",
+    "Your handwriting": "El yazınız",
+    "Write each letter on the line, with a mouse, pen or finger. It is saved as you go, so you can stop and "
+    "continue later.":
+        "Her harfi fare, kalem veya parmakla çizginin üzerine yazın. Yazdıkça kaydedilir; ara verip sonra devam "
+        "edebilirsiniz.",
+    "Stored only on this computer.": "Yalnızca bu bilgisayarda saklanır.",
+    "Next empty letter": "Sıradaki boş harf",
+    "The saved handwriting could not be read completely. A copy was kept as {name}.":
+        "Kayıtlı el yazısı tam olarak okunamadı. Bir kopyası {name} adıyla saklandı.",
+    "Small letters": "Küçük harfler",
+    "Capital letters": "Büyük harfler",
+    "Digits": "Rakamlar",
+    "Punctuation": "Noktalama",
+    "Try it": "Deneyin",
+    "Hello, this is my own handwriting!": "Merhaba, bu benim kendi el yazım!",
+    "Import…": "İçe aktar…",
+    "Delete…": "Sil…",
+    "Done": "Bitti",
+    "{count} of {total} letters": "{total} harften {count} tanesi",
+    "Still to write: {letters}": "Yazılacaklar: {letters}",
+    "All letters and digits are written.": "Bütün harfler ve rakamlar yazıldı.",
+    "The handwriting could not be saved: {error}": "El yazısı kaydedilemedi: {error}",
+    "Export handwriting": "El yazısını dışa aktar",
+    "Handwriting files (*.json)": "El yazısı dosyaları (*.json)",
+    "Import handwriting": "El yazısını içe aktar",
+    "This file does not contain usable handwriting.": "Bu dosyada kullanılabilir bir el yazısı yok.",
+    "Replace your current handwriting with the one in this file?":
+        "Şu anki el yazınız bu dosyadakiyle değiştirilsin mi?",
+    "Delete handwriting": "El yazısını sil",
+    "Delete your handwriting from this computer? This cannot be undone.":
+        "El yazınız bu bilgisayardan silinsin mi? Bu işlem geri alınamaz.",
+    "The handwriting could not be deleted: {error}": "El yazısı silinemedi: {error}",
+    "Write in your handwriting": "Kendi el yazınızla yazın",
+    "Type your text here": "Metninizi buraya yazın",
+    "Your text": "Metniniz",
+    "Blue-black": "Lacivert",
+    "Black": "Siyah",
+    "Red": "Kırmızı",
+    "Join letters": "Harfleri birleştir",
+    "Write it differently": "Farklı yazsın",
+    "Largest size:": "En büyük punto:",
+    "Ink:": "Mürekkep:",
+    "Pen:": "Kalem:",
+    "Slant:": "Eğiklik:",
+    "Liveliness:": "Canlılık:",
+    "Write them now…": "Şimdi yazın…",
+    "Write on the page": "Sayfaya yaz",
+    "Not written yet, so these are left out: {letters}": "Henüz yazılmadıkları için şunlar atlanıyor: {letters}",
+
+    # --- fun: clips ---
+    "Recording": "Kaydediliyor",
+    "Stop": "Durdur",
+    "Stop recording": "Kaydı durdur",
+    "{seconds} s": "{seconds} sn",
+    "That looked good. Share it?": "Güzel göründü. Paylaşmak ister misiniz?",
+    "Preview of the clip": "Klibin önizlemesi",
+    "Save clip…": "Klibi kaydet…",
+    "Close": "Kapat",
+    "Save clip": "Klibi kaydet",
+    "Length:": "Süre:",
+    "Last {seconds} seconds": "Son {seconds} saniye",
+    "Trim the start": "Baştan kırp",
+    "Blur the document's text": "Belgedeki yazıları bulanıklaştır",
+    "Nobody can read what your document says, but the effect stays visible.":
+        "Belgenizde ne yazdığı okunamaz, ama efekt görünmeye devam eder.",
+    "Save GIF…": "GIF olarak kaydet…",
+    "Making the GIF…": "GIF hazırlanıyor…",
+    "Cancel": "İptal",
+    "Copy file": "Dosyayı kopyala",
+    "Show in folder": "Klasörde göster",
+    "Save GIF": "GIF olarak kaydet",
+    "GIF images (*.gif)": "GIF görselleri (*.gif)",
+    "Could not save the GIF: {error}": "GIF kaydedilemedi: {error}",
+    "Saved: {name} ({size} MB)": "Kaydedildi: {name} ({size} MB)",
+    "Copied": "Kopyalandı",
 }
