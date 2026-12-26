@@ -261,11 +261,12 @@ class BookmarkPanel(QWidget):
 
 
 class FindBar(QFrame):
-    """Search field with previous/next and "mark all for redaction"."""
+    """Search field with previous/next and "mark all for redaction", and a second row for replacing."""
     searchRequested = Signal(str)
     nextRequested = Signal()
     previousRequested = Signal()
     redactAllRequested = Signal()
+    replaceRequested = Signal(str, bool)  # new text, every match
     closed = Signal()
 
     def __init__(self):
@@ -275,9 +276,24 @@ class FindBar(QFrame):
         self.edit = QLineEdit()
         self.edit.setPlaceholderText(tr("Find in document"))
         self.edit.setClearButtonEnabled(True)
-        self.edit.setMaximumWidth(320)
+        self.edit.setFixedWidth(280)
         self.edit.returnPressed.connect(self._enter)
         self.edit.installEventFilter(self)
+        self.replacement = QLineEdit()
+        self.replacement.setPlaceholderText(tr("Replace with"))
+        self.replacement.setAccessibleName(tr("Replace with"))
+        self.replacement.setClearButtonEnabled(True)
+        self.replacement.setFixedWidth(280)
+        self.replacement.returnPressed.connect(lambda: self._replace(False))
+        self.replacement.installEventFilter(self)
+        self.replace_one = QPushButton(tr("Replace"))
+        self.replace_one.setToolTip(tr("Replace this match and go to the next one"))
+        self.replace_one.clicked.connect(lambda: self._replace(False))
+        self.replace_all = QPushButton(tr("Replace all"))
+        self.replace_all.clicked.connect(lambda: self._replace(True))
+        self.toggle = QPushButton(tr("Replace…"))
+        self.toggle.setCheckable(True)
+        self.toggle.toggled.connect(lambda on: self.replace_row.setVisible(on))
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(300)
@@ -300,17 +316,30 @@ class FindBar(QFrame):
         close.setText("✕")
         close.setToolTip(tr("Close (Esc)"))
         close.clicked.connect(self.close_bar)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(8, 3, 8, 3)
+        lay = QHBoxLayout()
         for w in (self.edit, prev, nxt, self.status):
             lay.addWidget(w)
         lay.addStretch()
-        lay.addWidget(self.redact)
-        lay.addWidget(close)
+        for w in (self.toggle, self.redact, close):
+            lay.addWidget(w)
+        self.replace_row = QWidget()
+        row = QHBoxLayout(self.replace_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        for w in (self.replacement, self.replace_one, self.replace_all):
+            row.addWidget(w)
+        row.addStretch()
+        self.replace_row.hide()
+        rows = QVBoxLayout(self)
+        rows.setContentsMargins(8, 3, 8, 3)
+        rows.setSpacing(4)
+        rows.addLayout(lay)
+        rows.addWidget(self.replace_row)
         self.set_status(None)
 
-    def open_bar(self):
+    def open_bar(self, replace: bool = False):
         self.show()
+        if replace:
+            self.toggle.setChecked(True)
         self.edit.setFocus()
         self.edit.selectAll()
 
@@ -323,6 +352,13 @@ class FindBar(QFrame):
         self._timer.stop()
         self.hide()
         self.closed.emit()
+
+    def _replace(self, every: bool):
+        if self._timer.isActive():  # the matches on the screen are not for what was just typed
+            self._timer.stop()
+            self.searchRequested.emit(self.edit.text())
+        else:
+            self.replaceRequested.emit(self.replacement.text(), every)
 
     def _enter(self):
         if self._timer.isActive():  # search for what was just typed first
@@ -340,11 +376,12 @@ class FindBar(QFrame):
             self.status.setText(tr("No matches"))
         else:
             self.status.setText(tr("{current} of {total}", current=(current or 0) + 1, total=total))
-        self.redact.setEnabled(total > 0)
+        for button in (self.redact, self.replace_one, self.replace_all):
+            button.setEnabled(total > 0)
 
     def eventFilter(self, obj, e):
         # Esc is also the Browse tool's shortcut; claim it while typing so it closes the bar.
-        if obj is self.edit and e.type() == QEvent.Type.ShortcutOverride and e.key() == Qt.Key.Key_Escape:
+        if obj in (self.edit, self.replacement) and e.type() == QEvent.Type.ShortcutOverride and e.key() == Qt.Key.Key_Escape:
             e.accept()
             return True
         return super().eventFilter(obj, e)

@@ -35,6 +35,7 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Themes**: Forest, Paper and Midnight, or the same as Windows (View › Theme)
 - **Tabs**: several PDFs in one window; drag to reorder, middle-click or Ctrl+W to close, Ctrl+Tab to switch
 - **Recovery**: unsaved work is backed up while you edit and offered again after a crash; your files change only when you save
+- **Find and replace** (Ctrl+H): one match or all of them, across the document
 - **Search** (Ctrl+F), **command palette** (Ctrl+K), undo/redo, recent files, and password-protected PDFs
 - **English and Türkçe** interface, following your Windows language (Help › Language to change)
 - **Windows integration** from the Help menu: show in "Open with" for PDF files, and shortcuts on the desktop

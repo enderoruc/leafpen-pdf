@@ -19,7 +19,7 @@ from ..core.document import PasswordRequired, PdfDocument, PdfError, SearchHit, 
 from ..core.richtext import TextStyle
 from ..core.signing import SigningError
 from ..i18n import LANGUAGES, tr
-from . import dialogs, icons, links, palette, theme
+from . import dialogs, icons, links, palette, replacing, theme
 from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
@@ -192,6 +192,7 @@ class MainWindow(QMainWindow):
         self.find_bar.nextRequested.connect(lambda: self._step_hit(1))
         self.find_bar.previousRequested.connect(lambda: self._step_hit(-1))
         self.find_bar.redactAllRequested.connect(self._redact_hits)
+        self.find_bar.replaceRequested.connect(self._replace_hits)
         self.find_bar.closed.connect(self._clear_search)
         self.find_bar.hide()
 
@@ -340,6 +341,7 @@ class MainWindow(QMainWindow):
         self.act_forms.setText(tr("Form fields"))
         self.act_bookmarks = self._action(tr("Bookmarks"), self.bookmarks_dock.raise_)
         self.act_find = self._action(tr("Find…"), self.find, QKeySequence.StandardKey.Find, "search")
+        self.act_replace = self._action(tr("Find and replace…"), lambda: self.find(replace=True), "Ctrl+H")
         self.act_export_images = self._action(tr("Export pages as images…"), self.export_images)
         self.act_compress = self._action(tr("Reduce file size…"), self.compress)
         self.act_apply_redactions = self._action(tr("Apply redactions…"), self.apply_redactions)
@@ -420,7 +422,7 @@ class MainWindow(QMainWindow):
 
         self.doc_actions = [self.act_copy, self.act_select_all, self.act_close_tab, self.act_next_tab, self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
-                            self.act_digital, self.act_verify, self.act_find, self.act_export_images,
+                            self.act_digital, self.act_verify, self.act_find, self.act_replace, self.act_export_images,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
                             self.act_header_footer, self.act_reset_crop, self.act_split, self.act_protect,
                             self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms, *self.tool_actions.values()]
@@ -474,7 +476,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_copy, self.act_select_all])
         m.addSeparator()
-        m.addAction(self.act_find)
+        m.addActions([self.act_find, self.act_replace])
         m.addSeparator()
         m.addActions([T[t] for t in (Tool.BROWSE, Tool.ADD_TEXT, Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH,
                                      Tool.IMAGE, Tool.LINK, Tool.ERASE)])
@@ -1008,6 +1010,7 @@ class MainWindow(QMainWindow):
         tab.thumbnails = (tab.doc.revision, pictures) if pictures is not None else None
         tab.forms_open = self.forms_dock.isVisible()
         tab.find_open, tab.find_text = self.find_bar.isVisible(), self.find_bar.edit.text()
+        tab.replace_text = self.find_bar.replacement.text()
         tab.hits, tab.hit_index = self._hits, self._hit_index
 
     def _show_tab(self, tab: DocTab):
@@ -1023,6 +1026,7 @@ class MainWindow(QMainWindow):
         self._text_cache.clear()
         self.find_bar.setVisible(tab.find_open)
         self.find_bar.set_text(tab.find_text)
+        self.find_bar.replacement.setText(tab.replace_text)
         self._hits, self._hit_index = tab.hits, tab.hit_index
         if not new:
             self.view.zoom = tab.zoom
@@ -1676,9 +1680,9 @@ class MainWindow(QMainWindow):
 
     # ---- search ----------------------------------------------------------------
 
-    def find(self):
+    def find(self, replace: bool = False):
         if self.doc:
-            self.find_bar.open_bar()
+            self.find_bar.open_bar(replace)
 
     def _search(self, query: str, keep_position: bool = False):
         if not self.doc:
@@ -1733,6 +1737,24 @@ class MainWindow(QMainWindow):
         if self._run(lambda: self.doc.mark_redactions([(h.page, h.rect) for h in self._hits])):
             self.statusBar().showMessage(tr("{count} match(es) marked for redaction. Apply them with Document › "
                                             "Apply redactions.", count=count), 8000)
+
+    def _replace_hits(self, text: str, every: bool):
+        if not self._hits:
+            return
+        query, hit = self.find_bar.edit.text(), None if every else self._hits[self._hit_index or 0]
+        result, pages = None, []
+
+        def replace():
+            nonlocal result
+            result = self.doc.replace_text(query, text, hit)
+            pages.extend(result.pages)
+
+        if not self._run(replace, pages):
+            return
+        if hit is not None and result.replaced:
+            self._hit_index = replacing.next_hit(self._hits, result.end)
+            self._show_hits()
+        replacing.report(self, result, every)
 
     # ---- bookmarks ---------------------------------------------------------------
 

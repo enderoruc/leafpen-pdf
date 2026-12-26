@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, links, richtext, stickers, textselect
+from . import fonts, links, replace, richtext, stickers, textselect
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -859,6 +859,10 @@ class PdfDocument:
         return hits
 
     # ---- redaction -----------------------------------------------------------
+
+    def replace_text(self, query: str, text: str, only: SearchHit | None = None) -> replace.Result:
+        """Replace every match, or only one; see `replace.Result` for what could not be replaced."""
+        return replace.run(self, query, text, only)
 
     def mark_redactions(self, areas: list[tuple[int, pymupdf.Rect]]) -> int:
         """Mark areas (page, display rect) for redaction. Nothing is removed until `apply_redactions`."""

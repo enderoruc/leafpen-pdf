@@ -761,6 +761,21 @@ MESSAGES = {
     "Edit link…": "Bağlantıyı düzenle…",
     "Remove link": "Bağlantıyı kaldır",
 
+    # --- find and replace ---
+    "Find and replace…": "Bul ve değiştir…",
+    "Replace…": "Değiştir…",
+    "Replace": "Değiştir",
+    "Replace all": "Tümünü değiştir",
+    "Replace with": "Yeni metin",
+    "Replace this match and go to the next one": "Bu eşleşmeyi değiştirir ve sonrakine geçer",
+    "{count} match(es) replaced.": "{count} eşleşme değiştirildi.",
+    "{count} match(es) could not be replaced:": "{count} eşleşme değiştirilemedi:",
+    "the new text does not fit on the line: {count}": "yeni metin satıra sığmıyor: {count}",
+    "vertical or invisible text, form fields and comments: {count}":
+        "dikey ya da görünmez metin, form alanları ve yorumlar: {count}",
+    "the page has pending redaction marks: {count}": "sayfada uygulanmamış karartma işaretleri var: {count}",
+    "other text on the page would change: {count}": "sayfadaki başka metinler de değişirdi: {count}",
+
     # --- batch processing ---
     "Batch processing…": "Toplu işlem…",
     "Apply one action to many PDF files": "Birçok PDF dosyasına aynı işlemi uygular",
