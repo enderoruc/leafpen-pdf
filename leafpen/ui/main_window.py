@@ -23,6 +23,7 @@ from . import dialogs, icons, links, palette, replacing, theme
 from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
+from .compare_window import CompareWindow, choose_and_compare
 from .page_view import PageView, Tool
 from .panels import BookmarkPanel, FindBar, FormPanel, ThumbnailList
 from .presentation import PresentationWindow
@@ -183,6 +184,7 @@ class MainWindow(QMainWindow):
         self.tabs.closeRequested.connect(self.close_tab)
         self.tabs.openRequested.connect(self.open_dialog)
         self._shown_tab: DocTab | None = None
+        self._compare_windows: list[CompareWindow] = []
         self.autosave = AutoSaver(self, self.tabs.tabs)
         self.autosave.failed.connect(lambda error: self.statusBar().showMessage(
             tr("Your unsaved changes could not be backed up: {error}", error=error), 15000))
@@ -357,6 +359,8 @@ class MainWindow(QMainWindow):
         self.act_unlock = self._action(tr("Remove password…"), self.unlock_pdf,
                                        tip=tr("Save a copy without the password and permission restrictions"))
         self.act_repair = self._action(tr("Repair a damaged PDF…"), self.repair_pdf)
+        self.act_compare = self._action(tr("Compare two PDFs…"), self.compare, icon="compare",
+                                        tip=tr("Show the differences between two PDFs side by side"))
         self.act_batch = self._action(tr("Batch processing…"), self.batch, icon="batch",
                                       tip=tr("Apply one action to many PDF files"))
         self.act_open_with = self._action(tr("Show in “Open with” for PDF files"), self._toggle_open_with)
@@ -496,7 +500,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_protect, self.act_unlock])
         m.addSeparator()
-        m.addActions([self.act_batch, self.act_repair])
+        m.addActions([self.act_compare, self.act_batch, self.act_repair])
         m = mb.addMenu(tr("&View"))
         m.addAction(self.act_palette)
         m.addSeparator()
@@ -1160,6 +1164,16 @@ class MainWindow(QMainWindow):
             self.tabs.remove(tab)
             tab.doc.close()
         return True
+
+    def _read_document(self, path: str) -> PdfDocument | None:
+        """Read a file without opening it in a tab. None after an error or Cancel."""
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            dialogs.warn(self, tr("Could not read the file: {error}", error=e))
+            return None
+        return self._load_document(path, data)
 
     def _load_document(self, path: str, data: bytes, password: str | None = None) -> PdfDocument | None:
         """Read a PDF, asking for its password if it needs one. None after an error or Cancel."""
@@ -1950,6 +1964,13 @@ class MainWindow(QMainWindow):
         if path and self._write_new_pdf(path, lambda: pdftools.merge_pdfs(sources, dlg.bookmarks.isChecked())):
             self._offer_open(path, tr("Merged PDF saved:\n{path}", path=path))
 
+    def compare(self):
+        window = choose_and_compare(self)
+        if window is not None:
+            self._compare_windows.append(window)  # it has no parent, so it can go behind this window
+            window.closed.connect(lambda: self._compare_windows.remove(window))
+            window.show()
+
     def batch(self):
         dlg = BatchDialog(self, self._last_dir())
         dlg.exec()
@@ -2253,6 +2274,8 @@ class MainWindow(QMainWindow):
         if not self._restarting and not self._confirm_close_all():
             e.ignore()
             return
+        for window in list(self._compare_windows):
+            window.close()
         self.settings.setValue("geometry", self.saveGeometry())
         self.autosave.close()
         e.accept()

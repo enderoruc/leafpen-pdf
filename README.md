@@ -29,6 +29,7 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Tools**: merge PDFs, split into separate PDFs (every page, every N pages or page ranges), create a PDF
   from images, protect with a password (AES-256) and permissions, remove a password, repair a damaged PDF.
   Drop several PDFs on the window to merge them, or images to make a PDF. iPhone photos (HEIC) work too
+- **Compare two PDFs** side by side, with added, removed and changed text marked and an optional PDF report
 - **Batch processing**: reduce, protect, watermark or export many PDFs or whole folders at once, into a separate folder
 - **Read and present**: night and sepia reading colors (on screen only, the file is not changed), and a full-screen
   presentation (F5) with a laser pointer
