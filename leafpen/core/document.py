@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, richtext, stickers
+from . import fonts, invisible_ink, richtext, stickers
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -860,7 +860,10 @@ class PdfDocument:
         return sum(1 for page in self._doc for a in page.annots(types=[pymupdf.PDF_ANNOT_REDACT]))
 
     def apply_redactions(self) -> int:
-        """Permanently remove everything under the redaction marks. Returns the number of marks applied."""
+        """Permanently remove everything under the redaction marks. Returns the number of marks applied.
+
+        All invisible ink on a marked page goes too: it cannot be seen, so it cannot be left out of a mark.
+        """
         count = self.redaction_count()
         if not count:
             return 0
@@ -870,6 +873,7 @@ class PdfDocument:
                     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_PIXELS,
                                           graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
                                           text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+                    invisible_ink.remove_page(self._doc, page.number)
         return count
 
     # ---- bookmarks -----------------------------------------------------------
@@ -1516,6 +1520,61 @@ class PdfDocument:
             page.delete_annot(annot)
             self._make_stamp(page, obj.rect, text, color)
 
+    # ---- invisible ink ----------------------------------------------------------
+
+    _ink_cache: tuple[int, list[int]] | None = None  # (revision, pages)
+
+    @contextmanager
+    def _ink_errors(self):
+        try:
+            yield
+        except invisible_ink.InkError as e:
+            raise PdfError(str(e)) from e
+
+    def ink_pages(self) -> list[int]:
+        """Pages that carry invisible ink, open or locked."""
+        if self._ink_cache is None or self._ink_cache[0] != self.revision:
+            self._ink_cache = (self.revision, invisible_ink.ink_pages(self._doc))
+        return list(self._ink_cache[1])
+
+    def ink_items(self, pno: int, password: str | None = None) -> tuple[list[invisible_ink.Item], int]:
+        """Items (display coordinates) that are open or that `password` opens, and how many locked
+        blobs stay closed."""
+        return invisible_ink.page_items(self._doc, pno, password)
+
+    def add_ink_items(self, pno: int, items: list[invisible_ink.Item], password: str | None = None) -> None:
+        with self._ink_errors():
+            ink = invisible_ink.with_items(self._doc, pno, items, password)
+            if ink is None:
+                return
+            with self._edit():
+                invisible_ink.write_page(self._doc, pno, ink)
+
+    def remove_ink_item(self, pno: int, index: int, password: str | None = None) -> None:
+        """Remove item `index` of the list `ink_items(pno, password)` returns."""
+        with self._ink_errors():
+            ink = invisible_ink.without_item(self._doc, pno, index, password)
+            with self._edit():
+                invisible_ink.write_page(self._doc, pno, ink)
+
+    def remove_all_ink(self, pages: list[int] | None = None) -> int:
+        """Remove all invisible ink, open and locked. Returns the number of pages cleaned."""
+        wanted = range(self.page_count) if pages is None else set(pages)
+        found = [p for p in sorted(wanted) if invisible_ink.has_data(self._doc, p)]
+        if found:
+            with self._edit():
+                invisible_ink.remove_all(self._doc, found)
+        return len(found)
+
+    def ink_password_opens(self, password: str) -> bool:
+        return invisible_ink.password_opens(self._doc, password)
+
+    def redaction_removes_ink(self) -> bool:
+        """Whether applying the redaction marks would also remove invisible ink."""
+        return any(invisible_ink.has_data(self._doc, page.number)
+                   and any(True for _ in page.annots(types=[pymupdf.PDF_ANNOT_REDACT]))
+                   for page in self._doc)
+
     # ---- export ----------------------------------------------------------------
 
     def export_images(self, pnos: list[int], base: str, fmt: str = "png", dpi: int = 150) -> list[str]:
@@ -1531,16 +1590,18 @@ class PdfDocument:
             paths.append(path)
         return paths
 
-    def compressed_bytes(self, level: str = "medium") -> bytes:
+    def compressed_bytes(self, level: str = "medium", keep_ink: bool = True) -> bytes:
         """A smaller copy of the current document: images are resampled, fonts subset, objects packed.
 
-        The open document is not changed.
+        The open document is not changed. Without `keep_ink` the copy has no invisible ink.
         """
         threshold, target, quality = COMPRESSION_LEVELS[level]
         doc = pymupdf.open("pdf", self._doc.tobytes(encryption=_KEEP))
         try:
             if doc.needs_pass:
                 doc.authenticate(self._password or "")
+            if not keep_ink:
+                invisible_ink.remove_all(doc)
             # MuPDF measures the resolution of images in stamps wrongly and shrinks them to a few
             # pixels, so those are put back as they were.
             keep = _annot_images(doc)
