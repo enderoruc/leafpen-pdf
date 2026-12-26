@@ -35,10 +35,11 @@ class DocTab:
     replace_text: str = ""
     hits: list = field(default_factory=list)
     hit_index: int | None = None
+    title: str | None = None  # shown while the document has no file of its own
 
     @property
     def name(self) -> str:
-        return os.path.basename(self.doc.path) if self.doc.path else tr("Untitled")
+        return os.path.basename(self.doc.path) if self.doc.path else self.title or tr("Untitled")
 
 
 def _dot(color: str) -> QIcon:

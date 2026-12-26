@@ -496,6 +496,15 @@ class PdfDocument:
         self._saved_state = self._state
         self._disk_bytes = data
 
+    def recovery_bytes(self) -> bytes:
+        """The document as it is now, encrypted like the original, for a recovery copy."""
+        return self._snapshot()
+
+    def mark_recovered(self, disk_bytes: bytes | None) -> None:
+        """This document was read from a recovery copy: it has unsaved changes compared to `disk_bytes`."""
+        self._saved_state = -1
+        self._disk_bytes = disk_bytes
+
     @property
     def disk_bytes(self) -> bytes | None:
         return self._disk_bytes

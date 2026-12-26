@@ -58,6 +58,7 @@ def main() -> int:
     sys.excepthook = _excepthook
     window = MainWindow()
     window.show()
+    window.offer_recovery()
     for path in sys.argv[1:]:
         window.open_path(path)
     return app.exec()

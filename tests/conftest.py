@@ -1,7 +1,7 @@
 import pymupdf
 import pytest
 
-from leafpen.core import fonts
+from leafpen.core import autosave, fonts
 
 
 def make_pdf(pages=1, rotation=0, cropbox=None, text_lines=("Birinci satır ğüşıöç", "İkinci satır burada")):
@@ -20,6 +20,14 @@ def make_pdf(pages=1, rotation=0, cropbox=None, text_lines=("Birinci satır ğü
     data = doc.tobytes()
     doc.close()
     return data
+
+
+@pytest.fixture(autouse=True)
+def _recovery_folder(tmp_path_factory, monkeypatch):
+    """Recovery copies never go to the real app data folder."""
+    path = tmp_path_factory.mktemp("recovery")
+    monkeypatch.setattr(autosave, "folder", lambda: path)
+    return path
 
 
 @pytest.fixture

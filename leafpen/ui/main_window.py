@@ -25,6 +25,7 @@ from .color_strip import ColorStrip
 from .page_view import PageView, Tool
 from .panels import BookmarkPanel, FindBar, FormPanel, ThumbnailList
 from .presentation import PresentationWindow
+from .recovery import AutoSaver, offer
 from .start_page import StartPage
 from .sticker_picker import StickerPicker
 from .tabs import DocTab, TabStrip, same_file
@@ -179,6 +180,9 @@ class MainWindow(QMainWindow):
         self.tabs.closeRequested.connect(self.close_tab)
         self.tabs.openRequested.connect(self.open_dialog)
         self._shown_tab: DocTab | None = None
+        self.autosave = AutoSaver(self, self.tabs.tabs)
+        self.autosave.failed.connect(lambda error: self.statusBar().showMessage(
+            tr("Your unsaved changes could not be backed up: {error}", error=error), 15000))
 
         self.find_bar = FindBar()
         self.find_bar.searchRequested.connect(self._search)
@@ -666,12 +670,15 @@ class MainWindow(QMainWindow):
         self.view.setVisible(has_doc)
         self.start.setVisible(not has_doc)
         if has_doc:
-            name = os.path.basename(self.doc.path) if self.doc.path else tr("Untitled")
-            self.setWindowTitle(f"{name}{' •' if self.doc.dirty else ''} — {APP_NAME}")
+            self.setWindowTitle(f"{self._doc_name()}{' •' if self.doc.dirty else ''} — {APP_NAME}")
         else:
             self.setWindowTitle(APP_NAME)
         self.tabs.refresh()
+        self.autosave.sync()
         self._update_status()
+
+    def _doc_name(self) -> str:
+        return self._shown_tab.name if self._shown_tab else tr("Untitled")
 
     def _update_status(self):
         for w in self._zoom_buttons:
@@ -938,7 +945,7 @@ class MainWindow(QMainWindow):
             return True
         r = QMessageBox.question(
             self, APP_NAME, tr("“{name}” has unsaved changes. Do you want to save them?",
-                               name=os.path.basename(self.doc.path) if self.doc.path else tr("Untitled")),
+                               name=self._doc_name()),
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
         if r == QMessageBox.StandardButton.Save:
             return self.save()
@@ -953,6 +960,10 @@ class MainWindow(QMainWindow):
                 if not self._confirm_discard():
                     return False
         return True
+
+    def offer_recovery(self):
+        """At start: unsaved documents of a session that ended unexpectedly."""
+        offer(self)
 
     # ---- tabs ------------------------------------------------------------------------
 
@@ -1206,8 +1217,8 @@ class MainWindow(QMainWindow):
         self.view.finish_inline(commit=True)
         if not self._confirm_pending_redactions() or not self._confirm_breaking_signatures():
             return False
-        path, _ = QFileDialog.getSaveFileName(self, tr("Save as"), self.doc.path or self._last_dir(),
-                                                _pdf_filter())
+        suggested = self.doc.path or str(Path(self._last_dir()) / (self._shown_tab.title or ""))
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save as"), suggested, _pdf_filter())
         return bool(path) and self._save_to(path)
 
     def _save_to(self, path: str) -> bool:
@@ -2204,4 +2215,5 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         self.settings.setValue("geometry", self.saveGeometry())
+        self.autosave.close()
         e.accept()

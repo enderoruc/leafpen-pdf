@@ -714,4 +714,22 @@ MESSAGES = {
     "{count} character(s) copied.": "{count} karakter kopyalandı.",
     "There is no text on this page that can be selected. (Scanned pages are images.)":
         "Bu sayfada seçilebilecek metin yok. (Taranmış sayfalar görüntüdür.)",
+
+    # --- recovery after a crash ---
+    "Restore unsaved documents": "Kaydedilmemiş belgeleri geri yükle",
+    "{name} closed unexpectedly last time. These documents had changes that were not saved.":
+        "{name} son seferinde beklenmedik şekilde kapandı. Bu belgelerde kaydedilmemiş değişiklikler vardı.",
+    "Unsaved documents": "Kaydedilmemiş belgeler",
+    "Last change: {when}": "Son değişiklik: {when}",
+    "The file was changed after that; the restored version opens as a separate document.":
+        "Dosya daha sonra değiştirilmiş; geri yüklenen sürüm ayrı bir belge olarak açılır.",
+    "Your files are not changed until you save.": "Siz kaydetmeden dosyalarınız değişmez.",
+    "Restore": "Geri yükle",
+    "Not now": "Şimdi değil",
+    "Delete the unsaved changes of {count} document(s)? This cannot be undone.":
+        "{count} belgenin kaydedilmemiş değişiklikleri silinsin mi? Bu işlem geri alınamaz.",
+    "{name} (restored)": "{name} (geri yüklendi)",
+    "There is not enough free disk space.": "Diskte yeterli boş alan yok.",
+    "Your unsaved changes could not be backed up: {error}":
+        "Kaydedilmemiş değişiklikleriniz yedeklenemedi: {error}",
 }
