@@ -58,6 +58,6 @@ def main() -> int:
     sys.excepthook = _excepthook
     window = MainWindow()
     window.show()
-    if len(sys.argv) > 1:
-        window.open_path(sys.argv[1])
+    for path in sys.argv[1:]:
+        window.open_path(path)
     return app.exec()

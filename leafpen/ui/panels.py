@@ -109,9 +109,20 @@ class ThumbnailList(QListWidget):
         p.drawLine(8, y, self.viewport().width() - 8, y)
         p.end()
 
-    def set_document(self, doc):
+    def set_document(self, doc, pictures: list[QIcon] | None = None):
+        """Show another document; `pictures` are its thumbnails from an earlier `pictures()`."""
+        self._queue.clear()
+        self.clear()  # its selected pages belong to the previous document
         self.doc = doc
         self.refresh()
+        if pictures is not None and len(pictures) == self.count():
+            self._queue.clear()
+            for row, picture in enumerate(pictures):
+                self.item(row).setIcon(picture)
+
+    def pictures(self) -> list[QIcon] | None:
+        """The thumbnails, if all of them are up to date."""
+        return None if self._queue else [self.item(row).icon() for row in range(self.count())]
 
     def refresh(self, pages: list[int] | None = None):
         """Rebuild all thumbnails, or only re-render `pages`."""
@@ -302,6 +313,11 @@ class FindBar(QFrame):
         self.show()
         self.edit.setFocus()
         self.edit.selectAll()
+
+    def set_text(self, text: str):
+        """Fill in the search text without searching for it."""
+        self.edit.setText(text)
+        self._timer.stop()
 
     def close_bar(self):
         self._timer.stop()

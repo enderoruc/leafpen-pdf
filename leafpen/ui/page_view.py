@@ -9,9 +9,9 @@ from collections import OrderedDict
 from enum import Enum, auto
 
 import pymupdf
-from PySide6.QtCore import QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QScrollArea, QVBoxLayout, QWidget
 
 from ..core import reading, shapes
 from .richedit import InlineTextEditor
@@ -465,12 +465,18 @@ class PageView(QScrollArea):
             w = PageWidget(self, len(self._pages))
             w.setCursor(_CURSORS.get(self.tool, Qt.CursorShape.CrossCursor))
             self._layout.addWidget(w, 0, Qt.AlignmentFlag.AlignHCenter)
+            w.show()  # layouts skip hidden widgets, and Qt would only show it with the next events
             self._pages.append(w)
         self._apply_sizes()
         for w in self._pages:
             w.clear_overlay()
-        self._layout.activate()  # new pages have no position yet
+        self._update_layout()  # new pages have no position yet
         self._track_current()
+
+    def _update_layout(self):
+        """Lay out the pages and update the scroll range now, not when events are next handled."""
+        self._layout.activate()
+        QApplication.sendEvent(self, QEvent(QEvent.Type.LayoutRequest))
 
     def _apply_sizes(self):
         for w in self._pages:
@@ -530,6 +536,13 @@ class PageView(QScrollArea):
         if 0 <= pno < len(self._pages):
             self._container.adjustSize()
             self.verticalScrollBar().setValue(self._pages[pno].y() - 10)
+
+    def set_scroll(self, x: int, y: int):
+        """Restore a scroll position read from the scroll bars."""
+        self._update_layout()
+        self.horizontalScrollBar().setValue(x)
+        self.verticalScrollBar().setValue(y)
+        self._track_current()
 
     def show_rect(self, pno: int, rect: pymupdf.Rect):
         """Scroll so that `rect` (display coordinates) on page `pno` is visible."""

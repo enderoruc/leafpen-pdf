@@ -121,8 +121,8 @@ MESSAGES = {
     "Untitled": "Adsız",
     "Page {page} / {total}": "Sayfa {page} / {total}",
     "{percent}%": "%{percent}",
-    "There are unsaved changes. Do you want to save them?":
-        "Kaydedilmemiş değişiklikler var. Kaydetmek ister misiniz?",
+    "“{name}” has unsaved changes. Do you want to save them?":
+        "“{name}” dosyasında kaydedilmemiş değişiklikler var. Kaydetmek ister misiniz?",
     "Open PDF": "PDF aç",
     "Wrong password. This PDF is password protected. Enter the password:":
         "Parola yanlış. Bu PDF parola korumalı. Parolayı girin:",
@@ -689,4 +689,16 @@ MESSAGES = {
     "Save this stamp": "Bu damgayı kaydet",
     "Stamps you save appear here.": "Kaydettiğiniz damgalar burada görünür.",
     "Stamp preview": "Damga önizlemesi",
+
+    # ==== tabs, text selection, recovery, links, replace, compare and batch processing ====
+
+    # --- tabs ---
+    "Open documents": "Açık belgeler",
+    "Open another PDF": "Başka bir PDF aç",
+    "Close tab": "Sekmeyi kapat",
+    "Next tab": "Sonraki sekme",
+    "Previous tab": "Önceki sekme",
+    "Unsaved changes": "Kaydedilmemiş değişiklikler var",
+    "“{name}” is open in another tab. Close that tab first, or choose a different file name.":
+        "“{name}” başka bir sekmede açık. Önce o sekmeyi kapatın ya da farklı bir dosya adı seçin.",
 }

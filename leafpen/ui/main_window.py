@@ -27,6 +27,7 @@ from .panels import BookmarkPanel, FindBar, FormPanel, ThumbnailList
 from .presentation import PresentationWindow
 from .start_page import StartPage
 from .sticker_picker import StickerPicker
+from .tabs import DocTab, TabStrip, same_file
 
 
 def _pdf_filter() -> str:
@@ -171,6 +172,12 @@ class MainWindow(QMainWindow):
         self.start.actionRequested.connect(self._start_action)
         self.start.recentRequested.connect(self._open_recent)
 
+        self.tabs = TabStrip()
+        self.tabs.selected.connect(self._show_tab)
+        self.tabs.closeRequested.connect(self.close_tab)
+        self.tabs.openRequested.connect(self.open_dialog)
+        self._shown_tab: DocTab | None = None
+
         self.find_bar = FindBar()
         self.find_bar.searchRequested.connect(self._search)
         self.find_bar.nextRequested.connect(lambda: self._step_hit(1))
@@ -183,6 +190,7 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(central)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        lay.addWidget(self.tabs)
         lay.addWidget(self.sig_bar)
         lay.addWidget(self.find_bar)
         lay.addWidget(self.view, 1)
@@ -300,6 +308,9 @@ class MainWindow(QMainWindow):
         self.act_extract = self._action(tr("Save selected pages as a separate PDF…"), self.extract_pages)
         self.act_print = self._action(tr("Print…"), self.print_doc, QKeySequence.StandardKey.Print)
         self.act_quit = self._action(tr("Quit"), self.close, QKeySequence.StandardKey.Quit)
+        self.act_close_tab = self._action(tr("Close tab"), lambda: self.close_tab(), "Ctrl+W")
+        self.act_next_tab = self._action(tr("Next tab"), lambda: self.tabs.step(1), "Ctrl+Tab")
+        self.act_previous_tab = self._action(tr("Previous tab"), lambda: self.tabs.step(-1), "Ctrl+Shift+Tab")
         self.act_undo = self._action(tr("Undo"), self.undo, QKeySequence.StandardKey.Undo, "undo")
         self.act_redo = self._action(tr("Redo"), self.redo, "Ctrl+Y", "redo")
         self.act_zoom_in = self._action(tr("Zoom in"), lambda: self.view.set_zoom(self.view.zoom * 1.2),
@@ -392,7 +403,7 @@ class MainWindow(QMainWindow):
         self.act_digital.setIconText(tr("Sign"))
         self.tool_actions[Tool.STICKER].triggered.connect(self._pick_sticker)
 
-        self.doc_actions = [self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
+        self.doc_actions = [self.act_close_tab, self.act_next_tab, self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
                             self.act_digital, self.act_verify, self.act_find, self.act_export_images,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
@@ -442,7 +453,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addAction(self.act_print)
         m.addSeparator()
-        m.addAction(self.act_quit)
+        m.addActions([self.act_close_tab, self.act_quit])
         m = mb.addMenu(tr("E&dit"))
         m.addActions([self.act_undo, self.act_redo])
         m.addSeparator()
@@ -476,6 +487,8 @@ class MainWindow(QMainWindow):
         m.addMenu(tr("Reading colors")).addActions(list(self.reading_actions.values()))
         m.addSeparator()
         m.addActions([self.act_bookmarks, self.act_forms])
+        m.addSeparator()
+        m.addActions([self.act_next_tab, self.act_previous_tab])
         m.addSeparator()
         m.addMenu(tr("Theme")).addActions(list(self.theme_actions.values()))
         m.addAction(self.act_celebrate)
@@ -649,6 +662,7 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(f"{name}{' •' if self.doc.dirty else ''} — {APP_NAME}")
         else:
             self.setWindowTitle(APP_NAME)
+        self.tabs.refresh()
         self._update_status()
 
     def _update_status(self):
@@ -915,11 +929,115 @@ class MainWindow(QMainWindow):
         if not self.doc or not self.doc.dirty:
             return True
         r = QMessageBox.question(
-            self, APP_NAME, tr("There are unsaved changes. Do you want to save them?"),
+            self, APP_NAME, tr("“{name}” has unsaved changes. Do you want to save them?",
+                               name=os.path.basename(self.doc.path) if self.doc.path else tr("Untitled")),
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel)
         if r == QMessageBox.StandardButton.Save:
             return self.save()
         return r == QMessageBox.StandardButton.Discard
+
+    def _confirm_close_all(self) -> bool:
+        """Ask about the unsaved changes of every open document, showing each one."""
+        self.view.finish_inline(commit=True)
+        for tab in self.tabs.tabs():
+            if tab.doc.dirty:
+                self.tabs.select(tab)
+                if not self._confirm_discard():
+                    return False
+        return True
+
+    # ---- tabs ------------------------------------------------------------------------
+
+    def close_tab(self, tab: DocTab | None = None) -> bool:
+        """Close a tab (default: the one shown), asking about unsaved changes."""
+        tab = tab or self._shown_tab
+        if tab is None:
+            return False
+        if tab is self._shown_tab:
+            self.view.finish_inline(commit=True)
+        if tab.doc.dirty:
+            self.tabs.select(tab)
+            if not self._confirm_discard():
+                return False
+        if tab is self._shown_tab:
+            self._shown_tab = None  # nothing to remember for it
+        self.tabs.remove(tab)  # shows a neighbour
+        if self.tabs.current() is None:
+            self._show_start_page()
+        tab.doc.close()
+        self._refresh_ui()
+        return True
+
+    def _leave_tab(self):
+        """Remember how the shown document was being looked at."""
+        self.view.finish_inline(commit=True)
+        if self.view.tool == Tool.DIGITAL_SIGN:  # the signature was meant for this document
+            self._set_tool(Tool.BROWSE)
+        tab = self._shown_tab
+        if tab is None:
+            return
+        pictures = self.thumbs.pictures()
+        tab.zoom = self.view.zoom
+        tab.scroll = (self.view.horizontalScrollBar().value(), self.view.verticalScrollBar().value())
+        tab.pages = self.thumbs.selected_pages()
+        tab.thumbnails = (tab.doc.revision, pictures) if pictures is not None else None
+        tab.forms_open = self.forms_dock.isVisible()
+        tab.find_open, tab.find_text = self.find_bar.isVisible(), self.find_bar.edit.text()
+        tab.hits, tab.hit_index = self._hits, self._hit_index
+
+    def _show_tab(self, tab: DocTab):
+        if tab is self._shown_tab:
+            return
+        self._leave_tab()
+        first, new = self.doc is None, tab.zoom is None
+        self.doc, self._shown_tab = tab.doc, tab
+        if first:
+            for w in (self.pages_dock, self.bookmarks_dock, self.tools_bar):
+                w.show()
+            self.resizeDocks([self.pages_dock], [200], Qt.Orientation.Horizontal)
+        self._text_cache.clear()
+        self.find_bar.setVisible(tab.find_open)
+        self.find_bar.set_text(tab.find_text)
+        self._hits, self._hit_index = tab.hits, tab.hit_index
+        if not new:
+            self.view.zoom = tab.zoom
+        self.view.set_document(tab.doc)
+        pictures = tab.thumbnails[1] if tab.thumbnails and tab.thumbnails[0] == tab.doc.revision else None
+        self.thumbs.set_document(tab.doc, pictures)
+        if new:
+            self._set_tool(Tool.BROWSE)
+            (self.bookmarks_dock if tab.doc.bookmarks() else self.pages_dock).raise_()
+        self._load_form_fields(show_if_any=new)
+        if not new:
+            self.forms_dock.setVisible(tab.forms_open)
+        self._load_bookmarks()
+        self._show_hits(scroll=False)
+        self._update_signature_bar()
+        self._refresh_ui()
+        self.layout().activate()  # panels may just have appeared: fit the width that is left
+        self.centralWidget().layout().activate()
+        if new:
+            self.view.fit_width(limit=1.5)
+            return
+        for pno in tab.pages:
+            self.thumbs.item(pno).setSelected(True)
+        self.view.set_scroll(*tab.scroll)
+        self.thumbs.show_current(self.view.current_page())
+
+    def _show_start_page(self):
+        """The last tab was closed."""
+        self._set_tool(Tool.BROWSE)
+        self.doc = self._shown_tab = None
+        self._text_cache.clear()
+        self._clear_search()
+        self.view.set_document(None)
+        self.thumbs.set_document(None)
+        self._load_form_fields()
+        self._load_bookmarks()
+        for w in (self.find_bar, self.pages_dock, self.bookmarks_dock, self.forms_dock, self.tools_bar):
+            w.hide()
+        self._update_signature_bar()
+        self.statusBar().clearMessage()
 
     # ---- recent files ----------------------------------------------------------------
 
@@ -961,8 +1079,7 @@ class MainWindow(QMainWindow):
             dialogs.warn(self, tr("The file no longer exists:\n{path}\n\nIt was removed from the list.", path=path))
             self._set_recent_files([p for p in self._recent_files() if p != path])
             return
-        if self._confirm_discard():
-            self.open_path(path)
+        self.open_path(path)
 
     def _start_action(self, name: str):
         """A task card on the start page. Tasks on an existing document ask for the document first."""
@@ -984,12 +1101,14 @@ class MainWindow(QMainWindow):
             menu.exec(card.mapToGlobal(QPoint(0, card.height() + 4)))
 
     def open_dialog(self) -> bool:
-        if not self._confirm_discard():
-            return False
-        path, _ = QFileDialog.getOpenFileName(self, tr("Open PDF"), self._last_dir(), _pdf_filter())
-        return bool(path) and self.open_path(path)
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Open PDF"), self._last_dir(), _pdf_filter())
+        return any([self.open_path(path) for path in paths])  # a list: open them all
 
     def open_path(self, path: str, data: bytes | None = None, password: str | None = None) -> bool:
+        """Open a file in a new tab, or show its tab if it is open. `data` is content just written to `path`."""
+        path = os.path.abspath(path)
+        tab = self.tabs.find(path)
+        written = data is not None
         try:
             if data is None:
                 with open(path, "rb") as f:
@@ -997,44 +1116,37 @@ class MainWindow(QMainWindow):
         except OSError as e:
             dialogs.warn(self, tr("Could not read the file: {error}", error=e))
             return False
+        if tab is not None:
+            if tab.doc.disk_bytes == data or (tab.doc.dirty and not written):
+                self.tabs.select(tab)
+                return True
+            password = password or tab.doc.password
+        doc = self._load_document(path, data, password)
+        if doc is None:
+            return False
+        self.settings.setValue("last_dir", os.path.dirname(path))
+        self._add_recent(path)
+        self.tabs.add(DocTab(doc))
+        if tab is not None:  # the file has changed on disk: its new content takes the place of the old tab
+            self.tabs.remove(tab)
+            tab.doc.close()
+        return True
+
+    def _load_document(self, path: str, data: bytes, password: str | None = None) -> PdfDocument | None:
+        """Read a PDF, asking for its password if it needs one. None after an error or Cancel."""
         while True:
             try:
-                doc = PdfDocument(data, os.path.abspath(path), password)
-                break
+                return PdfDocument(data, path, password)
             except PasswordRequired as e:
                 prompt = (tr("Wrong password. This PDF is password protected. Enter the password:") if e.wrong
                           else tr("This PDF is password protected. Enter the password:"))
-                password, ok = QInputDialog.getText(self, tr("Password"), prompt,
+                password, ok = QInputDialog.getText(self, tr("Password"), os.path.basename(path) + "\n\n" + prompt,
                                                     QLineEdit.EchoMode.Password)
                 if not ok:
-                    return False
+                    return None
             except PdfError as e:
                 dialogs.warn(self, str(e))
-                return False
-        if self.doc:
-            self.doc.close()
-        else:
-            for w in (self.pages_dock, self.bookmarks_dock, self.tools_bar):
-                w.show()
-            self.resizeDocks([self.pages_dock], [200], Qt.Orientation.Horizontal)
-        self.doc = doc
-        self.settings.setValue("last_dir", os.path.dirname(doc.path))
-        self._add_recent(doc.path)
-        self._text_cache.clear()
-        self._clear_search()
-        self.find_bar.hide()
-        self.view.set_document(doc)
-        self.thumbs.set_document(doc)
-        self._set_tool(Tool.BROWSE)
-        self._load_form_fields(show_if_any=True)
-        self._load_bookmarks()
-        (self.bookmarks_dock if doc.bookmarks() else self.pages_dock).raise_()
-        self._update_signature_bar()
-        self._refresh_ui()
-        self.layout().activate()  # panels may just have appeared: fit the width that is left
-        self.centralWidget().layout().activate()
-        self.view.fit_width(limit=1.5)
-        return True
+                return None
 
     def _update_signature_bar(self):
         if self.doc and self.doc.has_signatures():
@@ -1093,6 +1205,8 @@ class MainWindow(QMainWindow):
     def _save_to(self, path: str) -> bool:
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
+        if self._open_elsewhere(path):
+            return False
         try:
             self.doc.save(path)
         except (PdfError, OSError) as e:
@@ -1103,6 +1217,15 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(tr("Saved: {path}", path=path), 4000)
         self._update_signature_bar()
         self._refresh_ui()
+        return True
+
+    def _open_elsewhere(self, path: str) -> bool:
+        """Refuse to write over a file that is open in another tab."""
+        tab = self.tabs.find(path)
+        if tab is None or tab is self._shown_tab:
+            return False
+        dialogs.warn(self, tr("“{name}” is open in another tab. Close that tab first, or choose a different file "
+                              "name.", name=tab.name))
         return True
 
     def insert_pdf(self):
@@ -1600,8 +1723,9 @@ class MainWindow(QMainWindow):
             return None
         if not path.lower().endswith(".pdf"):
             path += ".pdf"
-        taken = {os.path.normcase(os.path.abspath(p)) for p in (self.doc.path if self.doc else None, original) if p}
-        if os.path.normcase(os.path.abspath(path)) in taken:
+        if self._open_elsewhere(path):
+            return None
+        if same_file(path, original) or (self.doc and same_file(path, self.doc.path)):
             dialogs.warn(self, tr("Choose a different file name; the new file cannot replace the original."))
             return None
         return path
@@ -1625,7 +1749,7 @@ class MainWindow(QMainWindow):
 
     def _offer_open(self, path: str, text: str):
         if (QMessageBox.question(self, APP_NAME, text + "\n\n" + tr("Open it now?"))
-                == QMessageBox.StandardButton.Yes and self._confirm_discard()):
+                == QMessageBox.StandardButton.Yes):
             self.open_path(path)
 
     def compress(self):
@@ -1845,7 +1969,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, tr("Save signed PDF"),
                                               str(Path(folder) / tr("{base}_signed.pdf", base=base)),
                                               _pdf_filter())
-        if not path:
+        if not path or self._open_elsewhere(path):
             return
         image = None
         if request.with_image:
@@ -1957,7 +2081,7 @@ class MainWindow(QMainWindow):
         old = str(self.settings.value("language", "system"))
         if pref == old or (pref == "system" and old not in LANGUAGES):
             return
-        if not self._confirm_discard():
+        if not self._confirm_close_all():
             self._lang_actions[old if old in self._lang_actions else "system"].setChecked(True)
             return
         self.settings.setValue("language", pref)
@@ -1967,8 +2091,7 @@ class MainWindow(QMainWindow):
             args = [sys.argv[0]]
         else:
             args = ["-m", "leafpen"]
-        if self.doc and self.doc.path and os.path.exists(self.doc.path):
-            args.append(self.doc.path)
+        args += [t.doc.path for t in self.tabs.tabs() if t.doc.path and os.path.exists(t.doc.path)]
         started = QProcess.startDetached(sys.executable, args)
         if started[0] if isinstance(started, tuple) else started:  # PySide6 also returns the pid
             self._restarting = True
@@ -2000,15 +2123,14 @@ class MainWindow(QMainWindow):
         """One PDF opens; several go to Merge PDFs, and images to Create PDF from images."""
         pdfs, images = self._dropped(e)
         if len(pdfs) == 1:
-            if self._confirm_discard():
-                self.open_path(pdfs[0])
+            self.open_path(pdfs[0])
         elif pdfs:
             self.merge_pdfs(pdfs)
         elif images:
             self.images_to_pdf(images)
 
     def closeEvent(self, e):
-        if not self._restarting and not self._confirm_discard():
+        if not self._restarting and not self._confirm_close_all():
             e.ignore()
             return
         self.settings.setValue("geometry", self.saveGeometry())
