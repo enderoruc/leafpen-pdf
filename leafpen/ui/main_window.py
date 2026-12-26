@@ -20,6 +20,7 @@ from ..core.richtext import TextStyle
 from ..core.signing import SigningError
 from ..i18n import LANGUAGES, tr
 from . import dialogs, icons, palette, theme
+from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
 from .page_view import PageView, Tool
@@ -352,6 +353,8 @@ class MainWindow(QMainWindow):
         self.act_unlock = self._action(tr("Remove password…"), self.unlock_pdf,
                                        tip=tr("Save a copy without the password and permission restrictions"))
         self.act_repair = self._action(tr("Repair a damaged PDF…"), self.repair_pdf)
+        self.act_batch = self._action(tr("Batch processing…"), self.batch, icon="batch",
+                                      tip=tr("Apply one action to many PDF files"))
         self.act_open_with = self._action(tr("Show in “Open with” for PDF files"), self._toggle_open_with)
         self.act_open_with.setCheckable(True)
         self.act_shortcuts = {
@@ -488,7 +491,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_protect, self.act_unlock])
         m.addSeparator()
-        m.addAction(self.act_repair)
+        m.addActions([self.act_batch, self.act_repair])
         m = mb.addMenu(tr("&View"))
         m.addAction(self.act_palette)
         m.addSeparator()
@@ -1915,6 +1918,11 @@ class MainWindow(QMainWindow):
         path = self._pdf_target(tr("Save merged PDF"), tr("{base}_merged.pdf", base=base), folder)
         if path and self._write_new_pdf(path, lambda: pdftools.merge_pdfs(sources, dlg.bookmarks.isChecked())):
             self._offer_open(path, tr("Merged PDF saved:\n{path}", path=path))
+
+    def batch(self):
+        dlg = BatchDialog(self, self._last_dir())
+        dlg.exec()
+        dlg.deleteLater()
 
     def images_to_pdf(self, paths: list[str] | None = None):
         dlg = dialogs.ImagesToPdfDialog(self, self._last_dir())

@@ -732,4 +732,59 @@ MESSAGES = {
     "There is not enough free disk space.": "Diskte yeterli boş alan yok.",
     "Your unsaved changes could not be backed up: {error}":
         "Kaydedilmemiş değişiklikleriniz yedeklenemedi: {error}",
+
+    # --- batch processing ---
+    "Batch processing…": "Toplu işlem…",
+    "Apply one action to many PDF files": "Birçok PDF dosyasına aynı işlemi uygular",
+    "Batch processing": "Toplu işlem",
+    "{count} image(s)": "{count} görsel",
+    "The digital signatures are not valid in the new copy.": "Dijital imzalar yeni kopyada geçerli değil.",
+    "Choose an output folder.": "Bir çıktı klasörü seçin.",
+    "Choose an output folder that does not contain any of the source files.":
+        "Kaynak dosyaların hiçbirini içermeyen bir çıktı klasörü seçin.",
+    "Already small; the file was copied unchanged.": "Zaten küçük; dosya değiştirilmeden kopyalandı.",
+    "Could not write the result: {error}": "Sonuç yazılamadı: {error}",
+    "Could not process the file: {error}": "Dosya işlenemedi: {error}",
+    "Processing stopped unexpectedly on this file.": "Bu dosyada işlem beklenmedik şekilde durdu.",
+    "Could not create the output folder: {error}": "Çıktı klasörü oluşturulamadı: {error}",
+    "Could not write to the output folder: {error}": "Çıktı klasörüne yazılamadı: {error}",
+    "The background process could not be started.": "Arka plan işlemi başlatılamadı.",
+    "Files": "Dosyalar",
+    "Add folder…": "Klasör ekle…",
+    "Include subfolders": "Alt klasörleri de ekle",
+    "Progress": "İlerleme",
+    "Open folder": "Klasörü aç",
+    "Start": "Başlat",
+    "Close": "Kapat",
+    "Action:": "İşlem:",
+    "Choose…": "Seç…",
+    "Output folder:": "Çıktı klasörü:",
+    "Add folder": "Klasör ekle",
+    "Output folder": "Çıktı klasörü",
+    "Working: {done} of {total}": "İşleniyor: {done} / {total}",
+    "Cancelled": "İptal edildi",
+    "Failed: {reason}": "Başarısız: {reason}",
+    "Done": "Tamamlandı",
+    "Files are still being processed. Stop and close?": "Dosyalar hâlâ işleniyor. Durdurulup kapatılsın mı?",
+    "File": "Dosya",
+    "Status": "Durum",
+    "Drop PDF files or folders here, or use the buttons below.":
+        "PDF dosyalarını ya da klasörleri buraya bırakın veya aşağıdaki düğmeleri kullanın.",
+    "Add watermark": "Filigran ekle",
+    "Keep the password in a safe place: it cannot be recovered. Without a permissions password, "
+    "restrictions cannot be lifted later.":
+        "Parolayı güvenli bir yerde saklayın: kurtarılamaz. İzin parolası belirlemezseniz kısıtlamalar daha "
+        "sonra kaldırılamaz.",
+    "The images of each PDF go into their own folder.": "Her PDF'nin görselleri kendi klasörüne kaydedilir.",
+    "The original files are not changed; existing files are never overwritten.":
+        "Özgün dosyalar değiştirilmez; var olan dosyaların üzerine asla yazılmaz.",
+    "No PDF files were found in the folder.": "Klasörde PDF dosyası bulunamadı.",
+    "Add at least one PDF file.": "En az bir PDF dosyası ekleyin.",
+    "Waiting": "Bekliyor",
+    "Cancel": "İptal",
+    "{done} done, {failed} failed, {cancelled} cancelled":
+        "{done} tamamlandı, {failed} başarısız, {cancelled} iptal edildi",
+    "{done} done, {failed} failed": "{done} tamamlandı, {failed} başarısız",
+    "Leafpen output": "Leafpen çıktıları",
+    "Working…": "İşleniyor…",
 }
