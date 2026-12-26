@@ -1,8 +1,9 @@
-"""Find and replace: rewrites only the matched words and moves what follows them on the same line.
+"""Find and replace: rewrites the lines with matches, word by word.
 
-Text before a match, and columns further right, are never touched. New words are written with the fonts that
-line editing uses. Every page is compared with what it should contain afterwards; a match that cannot be
-replaced cleanly is left as it was and reported.
+Words before a match stay exactly where they are and words after it move along; columns further right are not
+touched. The whole line is written again, with the fonts that line editing uses, so that it stays one piece of
+text for searching and editing. Every page is compared with what it should contain afterwards; a match that
+cannot be replaced cleanly is left as it was and reported.
 """
 from __future__ import annotations
 
@@ -117,6 +118,19 @@ def _words(chars: list[_Char]) -> list[list[_Char]]:
     return [w for w in words if not all(c.c.isspace() for c in w)]
 
 
+def _join(chars: list[_Char]) -> str:
+    return "".join(c.c for c in chars)
+
+
+def _first_writable(chars: list[_Char], stop: int) -> int:
+    """Where rewriting can start: after the last symbol our fonts do not have, such as a decorative bullet."""
+    for i in range(stop - 1, -1, -1):
+        c = chars[i]
+        if not c.c.isspace() and not richtext.has_glyph(c.c, c.style):
+            return i + 1
+    return 0
+
+
 def _erase_rect(chars: list[_Char]) -> pymupdf.Rect:
     """An area that touches these characters but not their neighbours."""
     r, inset = _rect(chars), 0.2
@@ -126,9 +140,10 @@ def _erase_rect(chars: list[_Char]) -> pymupdf.Rect:
 
 def _plan_stretch(chars: list[_Char], matches: list[tuple[int, int]], text: str, right: float) -> _Edit | None:
     """Replace matches in `chars` (one stretch). `right` is where the free space ends. None if it does not fit."""
-    first, shift = matches[0][0], 0.0
-    erased: list[list[_Char]] = []
-    write, end = [], pymupdf.Rect()
+    shift = 0.0
+    before = chars[_first_writable(chars, matches[0][0]):matches[0][0]]
+    erased: list[list[_Char]] = [before]
+    write, end = [(w[0].x, w[0].y, _join(w), w[0].style) for w in _words(before)], pymupdf.Rect()
     for n, (a, b) in enumerate(matches):
         old, style = chars[a:b], chars[a].style
         x, width = old[0].x + shift, richtext.measure(text, style)
@@ -139,21 +154,18 @@ def _plan_stretch(chars: list[_Char], matches: list[tuple[int, int]], text: str,
         old_end = after[0].x if after else old[-1].rect.x1
         shift = x + width - old_end
         erased.append(old)
-        if abs(shift) < 0.3:  # the same width: the rest can stay
+        if abs(shift) < 0.3:  # the same width: the rest can stay in place
             shift = 0.0
-            continue
-        for word in _words(after):
-            write.append((word[0].x + shift, word[0].y, "".join(c.c for c in word), word[0].style))
-        if any(not c.c.isspace() for c in after):
-            erased.append(after)
+        write += [(w[0].x + shift, w[0].y, _join(w), w[0].style) for w in _words(after)]
+        erased.append(after)
     if write:
         new_end = max(x + richtext.measure(t.rstrip(), s) for x, _y, t, s in write)
-        old_end = _rect(chars[first:]).x1
+        old_end = _rect(chars).x1
         if new_end > max(right, old_end) + 0.5:
             return None
     solid = [[c for c in part if not c.c.isspace()] for part in erased]
     return _Edit(len(matches), [_erase_rect(part) for part in solid if part], write,
-                 "".join(c.c for part in erased for c in part), end)
+                 "".join(_join(part) for part in erased), end)
 
 
 def _plan_page(page: pymupdf.Page, needle: str, text: str, only: pymupdf.Rect | None, fold, span_style,

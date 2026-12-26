@@ -62,6 +62,10 @@ def measure(text: str, style: TextStyle) -> float:
     return _font(style.family, style.bold, style.italic).text_length(text, fontsize=style.size)
 
 
+def has_glyph(char: str, style: TextStyle) -> bool:
+    return bool(_font(style.family, style.bold, style.italic).has_glyph(ord(char[0])))
+
+
 def ascent(style: TextStyle) -> float:
     return _font(style.family, style.bold, style.italic).ascender * style.size
 

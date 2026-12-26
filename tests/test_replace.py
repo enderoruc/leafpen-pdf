@@ -69,6 +69,26 @@ def test_a_replacement_of_the_same_width_leaves_the_rest_alone():
     assert len(before - _chars(doc)) <= 4
 
 
+def test_the_line_stays_one_piece_of_text():
+    source = pymupdf.open()
+    source.new_page(width=400, height=500).insert_text((40, 60), "Birinci taraf (hizmet veren) burada", fontsize=12)
+    doc = PdfDocument(source.tobytes())  # written in Helvetica, not in one of our fonts
+    doc.replace_text("hizmet", "destek")
+    assert [t.text for t in doc.text_lines(0)] == ["Birinci taraf (destek veren) burada"]
+    assert doc.search("taraf (destek veren)")
+
+
+def test_symbols_our_fonts_lack_are_not_rewritten():
+    source = pymupdf.open()
+    page = source.new_page(width=400, height=500)
+    page.insert_text((40, 60), "\u2714", fontsize=12, fontname="zadb")
+    page.insert_text((53, 60), "eski madde", fontsize=12, **fonts.font_args("sans"))
+    doc = PdfDocument(source.tobytes())
+    before = _chars(doc)
+    result = doc.replace_text("eski", "yeni")
+    assert result.replaced == 1 and {c for c in before if c[1] < 50} <= _chars(doc)
+
+
 def test_table_columns_stay_in_place():
     doc = _pdf([(40, 60, "Ali"), (140, 60, "30"), (240, 60, "Bursa")])
     before = _chars(doc)
