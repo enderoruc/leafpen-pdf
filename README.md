@@ -22,6 +22,7 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Redact**: permanently remove text, images and drawings under marked areas or search matches
 - **Organize pages**: rotate, delete, reorder, crop, insert pages from another PDF, extract pages
 - **Page content**: watermarks, headers and footers with page numbers, bookmarks
+- **Links**: follow page and web links (the full address is shown before your browser opens), and add, change or remove them
 - **Forms**: fill in existing fields, or create text, checkbox, drop-down and list fields
 - **Sign**: handwritten signatures (draw, type or scan) and PAdES digital signatures with a `.p12` / `.pfx` certificate, plus offline signature verification
 - **Export**: pages as PNG/JPEG, or a compressed copy of the PDF

@@ -19,7 +19,7 @@ from ..core.document import PasswordRequired, PdfDocument, PdfError, SearchHit, 
 from ..core.richtext import TextStyle
 from ..core.signing import SigningError
 from ..i18n import LANGUAGES, tr
-from . import dialogs, icons, palette, theme
+from . import dialogs, icons, links, palette, theme
 from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
@@ -104,6 +104,7 @@ def _tool_hint(tool: Tool) -> str:
                         "redactions."),
         Tool.CROP: tr("Crop: drag the area to keep (applies to the selected pages)."),
         Tool.FORM_FIELD: tr("Form field: draw or click where the field should go."),
+        Tool.LINK: tr("Link: drag over the place that should become a link, or click a link to change it."),
         Tool.SELECT: tr("Select: click a shape, stamp, note, image, form field or paragraph to move, resize or "
                         "restyle it."),
     }[tool]
@@ -114,7 +115,7 @@ _TOOL_ICONS = {
     Tool.EDIT_PARAGRAPH: "paragraph", Tool.HIGHLIGHT: "highlight", Tool.PEN: "pen", Tool.RECT: "rect",
     Tool.ELLIPSE: "ellipse", Tool.LINE: "line", Tool.ARROW: "arrow", Tool.NOTE: "note", Tool.STAMP: "stamp",
     Tool.STICKER: "sticker", Tool.IMAGE: "image", Tool.SIGNATURE: "signature", Tool.REDACT: "redact",
-    Tool.ERASE: "erase", Tool.CROP: "crop", Tool.FORM_FIELD: "form"}
+    Tool.ERASE: "erase", Tool.CROP: "crop", Tool.FORM_FIELD: "form", Tool.LINK: "link"}
 
 
 class MainWindow(QMainWindow):
@@ -143,6 +144,7 @@ class MainWindow(QMainWindow):
         self.view.objectActivated.connect(self._on_object_activated)
         self.view.deleteSelection.connect(self._delete_selection)
         self.view.menuRequested.connect(self._show_text_menu)
+        self.view.linkClicked.connect(lambda link: links.follow(self, link))
         self.view.text_select.changed.connect(self._update_copy)
         self.view.currentPageChanged.connect(self._on_page_changed)
         self.view.zoomChanged.connect(lambda _z: self._update_status())
@@ -402,6 +404,7 @@ class MainWindow(QMainWindow):
             (Tool.ERASE, tr("Erase"), "X"),
             (Tool.CROP, tr("Crop pages"), "C"),
             (Tool.FORM_FIELD, tr("Add form field"), "F"),
+            (Tool.LINK, tr("Link"), "U"),
         ):
             a = QAction(text, self)
             a.setCheckable(True)
@@ -474,7 +477,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.act_find)
         m.addSeparator()
         m.addActions([T[t] for t in (Tool.BROWSE, Tool.ADD_TEXT, Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH,
-                                     Tool.IMAGE, Tool.ERASE)])
+                                     Tool.IMAGE, Tool.LINK, Tool.ERASE)])
         m = mb.addMenu(tr("&Comment"))
         m.addActions([T[t] for t in (Tool.HIGHLIGHT, Tool.PEN, Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW,
                                      Tool.NOTE, Tool.STAMP, Tool.STICKER)])
@@ -547,7 +550,7 @@ class MainWindow(QMainWindow):
         tools.addActions([T[Tool.HIGHLIGHT], T[Tool.PEN]])
         tools.addWidget(self._tool_menu_button(tr("Shapes"), [Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW]))
         tools.addActions([T[Tool.NOTE], T[Tool.STAMP], T[Tool.STICKER]])
-        tools.addWidget(self._tool_menu_button(tr("Insert"), [Tool.IMAGE, Tool.SIGNATURE]))
+        tools.addWidget(self._tool_menu_button(tr("Insert"), [Tool.IMAGE, Tool.SIGNATURE, Tool.LINK]))
         tools.addActions([T[Tool.REDACT], T[Tool.ERASE]])
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -1358,6 +1361,7 @@ class MainWindow(QMainWindow):
                                  ("search", tr("Search for this"), self.search_text)):
             menu.addAction(icons.icon(icon), text, slot).setEnabled(not select.is_empty())
         menu.addSeparator()
+        links.fill_menu(self, menu, pno, x, y)
         menu.addAction(tr("Select all text on the page"), self.select_all)
         return menu
 
@@ -1435,6 +1439,9 @@ class MainWindow(QMainWindow):
             return item.rect if item else None
         if tool == Tool.ERASE:
             return self.doc.annot_rect_at(pno, x, y)
+        if tool == Tool.LINK:
+            link = self.view.links.at(pno, x, y)
+            return link.rect if link else None
         if tool == Tool.NOTE:
             return self.doc.annot_rect_at(pno, x, y) if self.doc.note_at(pno, x, y) else None
         return None
@@ -1644,6 +1651,8 @@ class MainWindow(QMainWindow):
             pages = selected if pno in selected else [pno]  # the framed page, plus the others selected with it
             if self._run(lambda: self.doc.crop_pages(pages, rect), pages):
                 self._set_tool(Tool.BROWSE)
+        elif tool == Tool.LINK:
+            links.drawn(self, pno, rect)
         elif tool == Tool.FORM_FIELD:
             dlg = dialogs.FormFieldDialog(self, self.doc.suggest_field_name)
             if not dlg.exec():

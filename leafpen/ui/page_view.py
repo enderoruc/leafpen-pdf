@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QScrollArea, QVBoxLayout, QWidget
 
 from ..core import reading, shapes
+from .links import LinkLayer
 from .richedit import InlineTextEditor
 from .text_select import TextSelector
 
@@ -40,13 +41,14 @@ class Tool(Enum):
     FORM_FIELD = auto()
     SELECT = auto()
     STICKER = auto()
+    LINK = auto()
 
 
 RECT_TOOLS = {Tool.HIGHLIGHT, Tool.IMAGE, Tool.SIGNATURE, Tool.DIGITAL_SIGN, Tool.RECT, Tool.ELLIPSE,
-              Tool.STAMP, Tool.STICKER, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD}
+              Tool.STAMP, Tool.STICKER, Tool.REDACT, Tool.CROP, Tool.FORM_FIELD, Tool.LINK}
 LINE_TOOLS = {Tool.LINE, Tool.ARROW}
 CLICK_TOOLS = {Tool.ADD_TEXT, Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
-HOVER_TOOLS = {Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE}
+HOVER_TOOLS = {Tool.EDIT_TEXT, Tool.EDIT_PARAGRAPH, Tool.ERASE, Tool.NOTE, Tool.LINK}
 
 _CURSORS = {
     Tool.BROWSE: Qt.CursorShape.OpenHandCursor,
@@ -268,6 +270,8 @@ class PageWidget(QWidget):
         p.drawImage(self.rect(), self.view.page_image(self.pno))
         z = self.view.zoom
         self.view.text_select.paint(self.pno, p)
+        if self.view.tool == Tool.LINK:
+            self.view.links.paint(self.pno, p)
         hits = self.view.search_hits.get(self.pno)
         if hits:
             p.setPen(Qt.PenStyle.NoPen)
@@ -321,6 +325,8 @@ class PageWidget(QWidget):
             return
         tool = self.view.tool
         pos = e.position()
+        if tool == Tool.BROWSE:
+            self.view.links.press(self, pos)
         if tool == Tool.SELECT:
             self.view.setFocus()  # for Delete and the arrow keys
             self._select_press(pos)
@@ -362,7 +368,8 @@ class PageWidget(QWidget):
             self.view.verticalScrollBar().setValue(self.view.verticalScrollBar().value() - delta.y())
         elif self.view.tool == Tool.BROWSE:
             if not self.view.text_select.drag(e.globalPosition()):
-                self.setCursor(Qt.CursorShape.IBeamCursor if self.view.text_select.over_text(self, pos)
+                self.setCursor(Qt.CursorShape.PointingHandCursor if self.view.links.hover(self, pos)
+                               else Qt.CursorShape.IBeamCursor if self.view.text_select.over_text(self, pos)
                                else Qt.CursorShape.OpenHandCursor)
         elif self.view.tool in HOVER_TOOLS and self.view.hover_provider:
             rect = self.view.hover_provider(self.view.tool, self.pno, *self._pt(pos))
@@ -401,6 +408,8 @@ class PageWidget(QWidget):
             self.setCursor(_CURSORS.get(self.view.tool, Qt.CursorShape.CrossCursor))
         else:
             self.view.text_select.release()
+        if self.view.tool == Tool.BROWSE:
+            self.view.links.release(self, e.position())
 
     def contextMenuEvent(self, e):
         if self.view.tool == Tool.BROWSE:
@@ -423,6 +432,7 @@ class PageView(QScrollArea):
     objectActivated = Signal(object)  # double-clicked PageObject
     deleteSelection = Signal()
     menuRequested = Signal(int, float, float, QPoint)  # right click in the Browse tool: page, x, y, screen position
+    linkClicked = Signal(object)  # links.Link, clicked in the Browse tool
     currentPageChanged = Signal(int)
     zoomChanged = Signal(float)
 
@@ -448,6 +458,7 @@ class PageView(QScrollArea):
         self._current = 0
         self.inline: InlineTextEditor | None = None
         self.text_select = TextSelector(self)
+        self.links = LinkLayer(self)
 
         self._container = QWidget()
         self._container.setObjectName("pageContainer")
@@ -550,10 +561,12 @@ class PageView(QScrollArea):
             self._current = current
             self.currentPageChanged.emit(current)
 
-    def go_to(self, pno: int):
+    def go_to(self, pno: int, y: float = 0):
+        """Scroll to a page, or to a display position on it."""
         if 0 <= pno < len(self._pages):
             self._container.adjustSize()
-            self.verticalScrollBar().setValue(self._pages[pno].y() - 10)
+            w = self._pages[pno]
+            self.verticalScrollBar().setValue(w.y() - 10 + min(max(round(y * self.zoom), 0), w.height()))
 
     def set_scroll(self, x: int, y: int):
         """Restore a scroll position read from the scroll bars."""
@@ -670,4 +683,5 @@ class PageView(QScrollArea):
         cursor = _CURSORS.get(tool, Qt.CursorShape.CrossCursor)
         for w in self._pages:
             w.setCursor(cursor)
+            w.setToolTip("")  # of a link
             w.clear_overlay()

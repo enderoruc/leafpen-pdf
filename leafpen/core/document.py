@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, richtext, stickers, textselect
+from . import fonts, links, richtext, stickers, textselect
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -1054,6 +1054,33 @@ class PdfDocument:
             return self._write_runs(self._doc[pno], runs, x, y + first.ascent, width, align, line_height,
                                     tr("The text does not fit on the page. Choose a smaller size or a "
                                        "higher position."))
+
+    # ---- links ---------------------------------------------------------------
+
+    def links(self, pno: int) -> list[links.Link]:
+        return links.read(self._doc[pno])
+
+    @contextmanager
+    def _edit_links(self):
+        with self._edit():
+            yield
+            self._restore(self._snapshot())  # MuPDF reads a page's links only once
+
+    def add_links(self, areas: list[tuple[int, list[pymupdf.Rect]]], uri: str = "", target: int = -1) -> None:
+        """Make display areas, (page, rects) pairs, lead to a web address or a page."""
+        with self._edit_links():
+            for pno, rects in areas:
+                page = self._doc[pno]
+                for rect in rects:
+                    links.add(page, pymupdf.Rect(rect) & page.rect, uri, target)
+
+    def change_link(self, link: links.Link, uri: str = "", target: int = -1) -> None:
+        with self._edit_links():
+            links.change(self._doc, link.xref, uri, target)
+
+    def delete_link(self, link: links.Link) -> None:
+        with self._edit_links():
+            links.remove(self._doc[link.page], link.xref)
 
     # ---- images & annotations ----------------------------------------------
 

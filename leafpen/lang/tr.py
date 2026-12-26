@@ -733,6 +733,34 @@ MESSAGES = {
     "Your unsaved changes could not be backed up: {error}":
         "Kaydedilmemiş değişiklikleriniz yedeklenemedi: {error}",
 
+    # --- links ---
+    "Link": "Bağlantı",
+    "Link: drag over the place that should become a link, or click a link to change it.":
+        "Bağlantı: bağlantı olacak yeri sürükleyerek çizin ya da değiştirmek için bir bağlantıya tıklayın.",
+    "Drag over the place that should become a link.": "Bağlantı olacak yeri sürükleyerek çizin.",
+    "Go to page {number}": "{number}. sayfaya git",
+    "This link opens a file or runs an action; it is blocked.":
+        "Bu bağlantı bir dosya açıyor ya da bir işlem çalıştırıyor; engellendi.",
+    "This link cannot be changed.": "Bu bağlantı değiştirilemiyor.",
+    "Open link": "Bağlantıyı aç",
+    "Copy link address": "Bağlantı adresini kopyala",
+    "Copy address": "Adresi kopyala",
+    "Open": "Aç",
+    "Open this address in your browser?": "Bu adres tarayıcınızda açılsın mı?",
+    "Write an email to this address?": "Bu adrese e-posta yazılsın mı?",
+    "Site: {host}": "Site: {host}",
+    "Web address": "Web adresi",
+    "Web or email address:": "Web ya da e-posta adresi:",
+    "Page in this document:": "Bu belgede bir sayfa:",
+    " of {total}": " / {total}",
+    "example.com or name@example.com": "ornek.com ya da ad@ornek.com",
+    "Enter a web address (http, https) or an email address.": "Bir web adresi (http, https) ya da e-posta adresi girin.",
+    "Add link": "Bağlantı ekle",
+    "Edit link": "Bağlantıyı düzenle",
+    "Add link…": "Bağlantı ekle…",
+    "Edit link…": "Bağlantıyı düzenle…",
+    "Remove link": "Bağlantıyı kaldır",
+
     # --- batch processing ---
     "Batch processing…": "Toplu işlem…",
     "Apply one action to many PDF files": "Birçok PDF dosyasına aynı işlemi uygular",
