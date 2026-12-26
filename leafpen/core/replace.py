@@ -47,7 +47,7 @@ class _Char:
 class _Edit:
     """The changes to one stretch of a line."""
     count: int  # matches
-    erase: list[pymupdf.Rect]  # display rects
+    erase: pymupdf.Rect  # display coordinates
     write: list[tuple[float, float, str, TextStyle]]  # display baseline start, text, style
     removed: str
     end: pymupdf.Rect  # where the last replacement is
@@ -88,10 +88,9 @@ def _matches(chars: list[_Char], needle: str, fold) -> list[tuple[int, int]]:
 
 
 def _rect(chars: list[_Char]) -> pymupdf.Rect:
-    r = pymupdf.Rect(chars[0].rect)
-    for c in chars[1:]:
-        r |= c.rect
-    return r
+    rects = [c.rect for c in chars]
+    return pymupdf.Rect(min(r.x0 for r in rects), min(r.y0 for r in rects),
+                        max(r.x1 for r in rects), max(r.y1 for r in rects))
 
 
 def _stretches(chars: list[_Char]) -> list[tuple[int, int]]:
@@ -138,11 +137,25 @@ def _erase_rect(chars: list[_Char]) -> pymupdf.Rect:
                         r.x1 - inset * chars[-1].rect.width, r.y1 - r.height * 0.25)
 
 
+def _merge(write: list[tuple[float, float, str, TextStyle]]) -> list[tuple[float, float, str, TextStyle]]:
+    """Join pieces that would end up in the same place if written as one."""
+    out, end = [], 0.0
+    for x, y, text, style in write:
+        width = richtext.measure(text, style)
+        if out and style == out[-1][3] and abs(y - out[-1][1]) < 0.05 and abs(end - x) < 0.15:
+            out[-1] = (*out[-1][:2], out[-1][2] + text, style)
+            end += width
+        else:
+            out.append((x, y, text, style))
+            end = x + width
+    return out
+
+
 def _plan_stretch(chars: list[_Char], matches: list[tuple[int, int]], text: str, right: float) -> _Edit | None:
     """Replace matches in `chars` (one stretch). `right` is where the free space ends. None if it does not fit."""
     shift = 0.0
     before = chars[_first_writable(chars, matches[0][0]):matches[0][0]]
-    erased: list[list[_Char]] = [before]
+    erased = list(before)
     write, end = [(w[0].x, w[0].y, _join(w), w[0].style) for w in _words(before)], pymupdf.Rect()
     for n, (a, b) in enumerate(matches):
         old, style = chars[a:b], chars[a].style
@@ -153,23 +166,23 @@ def _plan_stretch(chars: list[_Char], matches: list[tuple[int, int]], text: str,
             write.append((x, old[0].y, text + " " * bool(after and after[0].c.isspace()), style))
         old_end = after[0].x if after else old[-1].rect.x1
         shift = x + width - old_end
-        erased.append(old)
         if abs(shift) < 0.3:  # the same width: the rest can stay in place
             shift = 0.0
         write += [(w[0].x + shift, w[0].y, _join(w), w[0].style) for w in _words(after)]
-        erased.append(after)
+        erased += old + after
     if write:
         new_end = max(x + richtext.measure(t.rstrip(), s) for x, _y, t, s in write)
         old_end = _rect(chars).x1
         if new_end > max(right, old_end) + 0.5:
             return None
-    solid = [[c for c in part if not c.c.isspace()] for part in erased]
-    return _Edit(len(matches), [_erase_rect(part) for part in solid if part], write,
-                 "".join(_join(part) for part in erased), end)
+    write = _merge(write)
+    return _Edit(len(matches), _erase_rect([c for c in erased if not c.c.isspace()]), write, _join(erased), end)
 
 
 def _plan_page(page: pymupdf.Page, needle: str, text: str, only: pymupdf.Rect | None, fold, span_style,
                skipped: Counter) -> list[_Edit]:
+    if needle not in fold(page.get_text()):  # most pages of a long document
+        return []
     lines = _lines(page, span_style)
     wanted = []
     for i, (editable, chars) in enumerate(lines):
@@ -186,6 +199,7 @@ def _plan_page(page: pymupdf.Page, needle: str, text: str, only: pymupdf.Rect | 
         return []
     own = [a.rect for a in page.annots(types=list(_OWN_TEXT))] + [w.rect for w in page.widgets()]
     own = [r * page.rotation_matrix for r in own]
+    boxes = [_rect(chars) if chars else pymupdf.Rect() for _editable, chars in lines]
     edits = []
     for i, editable, chars, found in wanted:
         middle = _rect(chars[found[0][0]:found[-1][1]])
@@ -204,6 +218,8 @@ def _plan_page(page: pymupdf.Page, needle: str, text: str, only: pymupdf.Rect | 
             box = _rect(part)
             right = page.rect.width - 2
             for j, (_ok, others) in enumerate(lines):
+                if boxes[j].x1 < box.x1 - 0.5 or boxes[j].y1 <= box.y0 or boxes[j].y0 >= box.y1:
+                    continue
                 for c in others[stop:] if j == i else others:
                     if (not c.c.isspace() and c.rect.x0 >= box.x1 - 0.5
                             and min(c.rect.y1, box.y1) - max(c.rect.y0, box.y0) > 0.3 * box.height):
@@ -227,15 +243,16 @@ def _apply(page: pymupdf.Page, edits: list[_Edit]) -> bool:
     expected = _key("".join(c for c, *_ in _page_text(page)))
     m = page.derotation_matrix
     for edit in edits:
-        for r in edit.erase:
-            page.add_redact_annot(r * m, fill=False)
+        page.add_redact_annot(edit.erase * m, fill=False)
         expected.subtract(_key(edit.removed))
         expected.update(_key("".join(t for _x, _y, t, _s in edit.write)))
     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)
+    shape = page.new_shape()  # written at once: page.insert_text is slow for hundreds of words
     for edit in edits:
         for x, y, text, st in edit.write:
-            page.insert_text(pymupdf.Point(x, y) * m, text, fontsize=st.size, color=st.color, rotate=page.rotation,
-                             **fonts.font_args(st.family, st.bold, st.italic))
+            shape.insert_text(pymupdf.Point(x, y) * m, text, fontsize=st.size, color=st.color, rotate=page.rotation,
+                              **fonts.font_args(st.family, st.bold, st.italic))
+    shape.commit()
     fonts.fix_space_mapping(page.parent, page)
     now = _page_text(page)
     if _key("".join(c for c, *_ in now)) != +expected:

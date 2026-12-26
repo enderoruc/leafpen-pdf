@@ -223,7 +223,8 @@ class PageText:
 
     def _wrapped(self, prev: Line, line: Line) -> bool:
         """The line break is only there because the next word did not fit."""
-        if (prev.region != line.region or len(prev.text) < _SHORTEST_WRAPPED or not line.upright or abs(prev.size - line.size) > 0.15 * line.size
+        if (prev.region != line.region or len(prev.text) < _SHORTEST_WRAPPED or not line.upright
+                or abs(prev.size - line.size) > 0.15 * line.size
                 or prev.bold != line.bold or _LIST_ITEM.match(line.text)):
             return False
         lines = [o for o in self.lines if o.region == line.region]

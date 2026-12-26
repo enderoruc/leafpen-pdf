@@ -424,12 +424,15 @@ class MainWindow(QMainWindow):
         self.act_digital.setIconText(tr("Sign"))
         self.tool_actions[Tool.STICKER].triggered.connect(self._pick_sticker)
 
-        self.doc_actions = [self.act_copy, self.act_select_all, self.act_close_tab, self.act_next_tab, self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
+        self.doc_actions = [self.act_copy, self.act_select_all, self.act_close_tab, self.act_next_tab,
+                            self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert,
+                            self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
                             self.act_digital, self.act_verify, self.act_find, self.act_replace, self.act_export_images,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
                             self.act_header_footer, self.act_reset_crop, self.act_split, self.act_protect,
-                            self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms, *self.tool_actions.values()]
+                            self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms,
+                            *self.tool_actions.values()]
 
     def _choice_actions(self, choices, current: str, slot) -> dict[str, QAction]:
         """Checkable, mutually exclusive actions, by value; an unknown current value selects the first."""
