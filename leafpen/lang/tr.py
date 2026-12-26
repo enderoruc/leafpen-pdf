@@ -62,8 +62,9 @@ MESSAGES = {
 
     # --- main window ---
     "PDF documents (*.pdf)": "PDF belgeleri (*.pdf)",
-    "Browse: drag to scroll, Ctrl+wheel to zoom.":
-        "Gezinme: sürükleyerek kaydırın, Ctrl+tekerlek ile yakınlaştırın.",
+    "Browse: drag across text to select it, drag elsewhere to scroll, Ctrl+wheel to zoom.":
+        "Gezinme: metnin üzerinde sürükleyerek seçin, boş yerden sürükleyerek kaydırın, Ctrl+tekerlek ile "
+        "yakınlaştırın.",
     "Add text: click where the text should start.": "Metin ekle: metnin başlayacağı yere tıklayın.",
     "Edit text: click the line you want to change.": "Metin düzenle: değiştirmek istediğiniz satıra tıklayın.",
     "Highlight: drag across the text to highlight.": "Vurgula: vurgulanacak metnin üzerinden sürükleyin.",
@@ -701,4 +702,16 @@ MESSAGES = {
     "Unsaved changes": "Kaydedilmemiş değişiklikler var",
     "“{name}” is open in another tab. Close that tab first, or choose a different file name.":
         "“{name}” başka bir sekmede açık. Önce o sekmeyi kapatın ya da farklı bir dosya adı seçin.",
+
+    # --- text selection ---
+    "Copy text": "Metni kopyala",
+    "Select all text on the page": "Sayfadaki tüm metni seç",
+    "Copy (not allowed by this PDF)": "Kopyala (bu PDF izin vermiyor)",
+    "Copy": "Kopyala",
+    "Search for this": "Bunu ara",
+    "The permissions of this PDF do not allow copying its text.":
+        "Bu PDF'nin izinleri metnin kopyalanmasına izin vermiyor.",
+    "{count} character(s) copied.": "{count} karakter kopyalandı.",
+    "There is no text on this page that can be selected. (Scanned pages are images.)":
+        "Bu sayfada seçilebilecek metin yok. (Taranmış sayfalar görüntüdür.)",
 }

@@ -16,6 +16,7 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 ## Features
 
 - **Edit text**: change lines or whole paragraphs in place, or add new text. Per-word font, size, bold, italic and color; alignment and line spacing. Full Unicode support
+- **Select and copy text**: drag over text, double-click a word, triple-click a line; copy, highlight or search it
 - **Annotate**: highlight in any color, pen, rectangle, ellipse, line, arrow, sticky notes, stickers, stamps (save your own) and images, with a Select tool to move, resize and restyle them
 - **Smart pen**: hold still at the end of a stroke and it turns into a clean line, arrow, rectangle or ellipse
 - **Redact**: permanently remove text, images and drawings under marked areas or search matches

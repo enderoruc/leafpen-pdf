@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import pymupdf
 
 from ..i18n import fmt_date, tr
-from . import fonts, richtext, stickers
+from . import fonts, richtext, stickers, textselect
 from .richtext import TextRun, TextStyle
 
 pymupdf.TOOLS.mupdf_display_errors(False)
@@ -433,6 +433,11 @@ class PdfDocument:
         return bool(self._doc.is_encrypted or self._password is not None
                     or (self._doc.metadata or {}).get("encryption"))
 
+    @property
+    def can_copy(self) -> bool:
+        """The PDF's permissions allow copying its text."""
+        return bool(self._doc.permissions & pymupdf.PDF_PERM_COPY)
+
     def can_undo(self) -> bool:
         return bool(self._undo)
 
@@ -806,6 +811,10 @@ class PdfDocument:
                                        "smaller size."))
         return any(rect.intersects(o) for o in others)
 
+    def page_text(self, pno: int) -> textselect.PageText:
+        """The text of a page for selecting and copying."""
+        return textselect.read_page(self._doc[pno])
+
     def block_at(self, pno: int, x: float, y: float) -> TextBlock | None:
         p = pymupdf.Point(x, y)
         return next((b for b in self.text_blocks(pno) if p in b.rect), None)
@@ -1072,6 +1081,18 @@ class PdfDocument:
             annot = page.add_highlight_annot(quads=quads)
             annot.set_colors(stroke=color)
             annot.update()
+
+    def add_text_highlight(self, areas: list[tuple[int, list[pymupdf.Rect]]], color=(1, 0.9, 0)) -> None:
+        """Highlight selected text: (page, one display rect per line) pairs."""
+        areas = [(pno, rects) for pno, rects in areas if rects]
+        if not areas:
+            return
+        with self._edit():
+            for pno, rects in areas:
+                page = self._doc[pno]
+                annot = page.add_highlight_annot(quads=[pymupdf.Rect(r).quad * page.derotation_matrix for r in rects])
+                annot.set_colors(stroke=color)
+                annot.update()
 
     def add_ink(self, pno: int, strokes: list[list[tuple[float, float]]], color=(0, 0, 0), width: float = 2,
                 opacity: float = 1.0) -> None:

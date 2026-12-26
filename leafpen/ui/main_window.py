@@ -81,7 +81,7 @@ def _object_label(obj) -> str:
 
 def _tool_hint(tool: Tool) -> str:
     return {
-        Tool.BROWSE: tr("Browse: drag to scroll, Ctrl+wheel to zoom."),
+        Tool.BROWSE: tr("Browse: drag across text to select it, drag elsewhere to scroll, Ctrl+wheel to zoom."),
         Tool.ADD_TEXT: tr("Add text: click where the text should start."),
         Tool.EDIT_TEXT: tr("Edit text: click the line you want to change."),
         Tool.HIGHLIGHT: tr("Highlight: drag across the text to highlight."),
@@ -140,6 +140,8 @@ class MainWindow(QMainWindow):
         self.view.objectChanged.connect(self._on_object_changed)
         self.view.objectActivated.connect(self._on_object_activated)
         self.view.deleteSelection.connect(self._delete_selection)
+        self.view.menuRequested.connect(self._show_text_menu)
+        self.view.text_select.changed.connect(self._update_copy)
         self.view.currentPageChanged.connect(self._on_page_changed)
         self.view.zoomChanged.connect(lambda _z: self._update_status())
         self.view.pen_color = QColor(self.settings.value("pen_color", "#1d4ed8"))
@@ -313,6 +315,9 @@ class MainWindow(QMainWindow):
         self.act_previous_tab = self._action(tr("Previous tab"), lambda: self.tabs.step(-1), "Ctrl+Shift+Tab")
         self.act_undo = self._action(tr("Undo"), self.undo, QKeySequence.StandardKey.Undo, "undo")
         self.act_redo = self._action(tr("Redo"), self.redo, "Ctrl+Y", "redo")
+        self.act_copy = self._action(tr("Copy text"), self.copy_text, QKeySequence.StandardKey.Copy, "copy")
+        self.act_select_all = self._action(tr("Select all text on the page"), self.select_all,
+                                           QKeySequence.StandardKey.SelectAll)
         self.act_zoom_in = self._action(tr("Zoom in"), lambda: self.view.set_zoom(self.view.zoom * 1.2),
                                         QKeySequence.StandardKey.ZoomIn)
         self.act_zoom_out = self._action(tr("Zoom out"), lambda: self.view.set_zoom(self.view.zoom / 1.2),
@@ -403,7 +408,7 @@ class MainWindow(QMainWindow):
         self.act_digital.setIconText(tr("Sign"))
         self.tool_actions[Tool.STICKER].triggered.connect(self._pick_sticker)
 
-        self.doc_actions = [self.act_close_tab, self.act_next_tab, self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
+        self.doc_actions = [self.act_copy, self.act_select_all, self.act_close_tab, self.act_next_tab, self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert, self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
                             self.act_digital, self.act_verify, self.act_find, self.act_export_images,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
@@ -456,6 +461,8 @@ class MainWindow(QMainWindow):
         m.addActions([self.act_close_tab, self.act_quit])
         m = mb.addMenu(tr("E&dit"))
         m.addActions([self.act_undo, self.act_redo])
+        m.addSeparator()
+        m.addActions([self.act_copy, self.act_select_all])
         m.addSeparator()
         m.addAction(self.act_find)
         m.addSeparator()
@@ -655,6 +662,7 @@ class MainWindow(QMainWindow):
         self.act_undo.setEnabled(has_doc and self.doc.can_undo())
         self.act_redo.setEnabled(has_doc and self.doc.can_redo())
         self.act_unlock.setEnabled(has_doc and self.doc.is_encrypted)
+        self._update_copy()
         self.view.setVisible(has_doc)
         self.start.setVisible(not has_doc)
         if has_doc:
@@ -1281,6 +1289,68 @@ class MainWindow(QMainWindow):
         finally:
             painter.end()
             QApplication.restoreOverrideCursor()
+
+    # ---- selected text ---------------------------------------------------------
+
+    def _update_copy(self):
+        self.act_copy.setEnabled(self.doc is not None and not self.view.text_select.is_empty())
+
+    def copy_text(self):
+        if self.view.text_select.is_empty():
+            return
+        if not self.doc.can_copy:
+            self.statusBar().showMessage(tr("The permissions of this PDF do not allow copying its text."), 6000)
+            return
+        text = self.view.text_select.text()
+        QApplication.clipboard().setText(text)
+        self.statusBar().showMessage(tr("{count} character(s) copied.", count=len(text)), 4000)
+
+    def select_all(self):
+        """All text on the current page (or all pages, when the page panel has the focus)."""
+        if self.thumbs.hasFocus():
+            self.thumbs.selectAll()
+            return
+        if self.view.tool != Tool.BROWSE:
+            self._set_tool(Tool.BROWSE)
+        self.view.text_select.select_page(self.view.current_page())
+        if self.view.text_select.is_empty():
+            self.statusBar().showMessage(tr("There is no text on this page that can be selected. (Scanned pages are "
+                                            "images.)"), 5000)
+
+    def highlight_text(self):
+        areas = self.view.text_select.areas()
+        self._run(lambda: self.doc.add_text_highlight(areas, dialogs.rgb(self._highlight_color())),
+                  [pno for pno, _ in areas])
+
+    def search_text(self):
+        """Search for the selected text (its first line: matches never span lines)."""
+        words = self.view.text_select.text().strip().splitlines()[0]
+        self.find_bar.set_text(words)
+        self.find()
+        self._search(words)
+
+    def _text_menu(self, pno: int, x: float, y: float) -> QMenu:
+        """The menu for a right click on the page; it selects the word under the mouse if nothing is selected there."""
+        select = self.view.text_select
+        if not select.contains(pno, x, y):
+            select.clear()
+            select.select_word(pno, x, y)
+        menu = QMenu(self)
+        copy = menu.addAction(icons.icon("copy"), tr("Copy"), self.copy_text)
+        copy.setEnabled(not select.is_empty() and self.doc.can_copy)
+        if not self.doc.can_copy:
+            copy.setText(tr("Copy (not allowed by this PDF)"))
+        for icon, text, slot in (("highlight", tr("Highlight"), self.highlight_text),
+                                 ("search", tr("Search for this"), self.search_text)):
+            menu.addAction(icons.icon(icon), text, slot).setEnabled(not select.is_empty())
+        menu.addSeparator()
+        menu.addAction(tr("Select all text on the page"), self.select_all)
+        return menu
+
+    def _show_text_menu(self, pno: int, x: float, y: float, pos: QPoint):
+        menu = self._text_menu(pno, x, y)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        menu.popup(pos)
 
     # ---- edit ----------------------------------------------------------------
 

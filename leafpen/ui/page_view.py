@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QScrollArea, QVBoxLayout, QWidget
 
 from ..core import reading, shapes
 from .richedit import InlineTextEditor
+from .text_select import TextSelector
 
 
 class Tool(Enum):
@@ -257,12 +258,16 @@ class PageWidget(QWidget):
             if pymupdf.Point(*self._pt(e.position())) in sel.rect + (-3, -3, 3, 3):
                 self.view.objectActivated.emit(sel)
                 return
+        if (self.view.tool == Tool.BROWSE and e.button() == Qt.MouseButton.LeftButton
+                and self.view.text_select.double_click(self, e)):
+            return
         super().mouseDoubleClickEvent(e)
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.drawImage(self.rect(), self.view.page_image(self.pno))
         z = self.view.zoom
+        self.view.text_select.paint(self.pno, p)
         hits = self.view.search_hits.get(self.pno)
         if hits:
             p.setPen(Qt.PenStyle.NoPen)
@@ -327,7 +332,7 @@ class PageWidget(QWidget):
             self._hold.start()
         elif tool in CLICK_TOOLS:
             self.view.pointClicked.emit(self.pno, *self._pt(pos))
-        else:
+        elif not self.view.text_select.press(self, e):
             self._pan_origin = e.globalPosition().toPoint()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
@@ -355,6 +360,10 @@ class PageWidget(QWidget):
             self._pan_origin = now
             self.view.horizontalScrollBar().setValue(self.view.horizontalScrollBar().value() - delta.x())
             self.view.verticalScrollBar().setValue(self.view.verticalScrollBar().value() - delta.y())
+        elif self.view.tool == Tool.BROWSE:
+            if not self.view.text_select.drag(e.globalPosition()):
+                self.setCursor(Qt.CursorShape.IBeamCursor if self.view.text_select.over_text(self, pos)
+                               else Qt.CursorShape.OpenHandCursor)
         elif self.view.tool in HOVER_TOOLS and self.view.hover_provider:
             rect = self.view.hover_provider(self.view.tool, self.pno, *self._pt(pos))
             if rect != self._hover:
@@ -390,6 +399,12 @@ class PageWidget(QWidget):
         elif self._pan_origin is not None:
             self._pan_origin = None
             self.setCursor(_CURSORS.get(self.view.tool, Qt.CursorShape.CrossCursor))
+        else:
+            self.view.text_select.release()
+
+    def contextMenuEvent(self, e):
+        if self.view.tool == Tool.BROWSE:
+            self.view.menuRequested.emit(self.pno, *self._pt(QPointF(e.pos())), e.globalPos())
 
     def leaveEvent(self, _e):
         if self._hover is not None:
@@ -407,6 +422,7 @@ class PageView(QScrollArea):
     objectChanged = Signal(object, object, object)  # PageObject, new display rect, new line endpoints or None
     objectActivated = Signal(object)  # double-clicked PageObject
     deleteSelection = Signal()
+    menuRequested = Signal(int, float, float, QPoint)  # right click in the Browse tool: page, x, y, screen position
     currentPageChanged = Signal(int)
     zoomChanged = Signal(float)
 
@@ -431,6 +447,7 @@ class PageView(QScrollArea):
         self._pages: list[PageWidget] = []
         self._current = 0
         self.inline: InlineTextEditor | None = None
+        self.text_select = TextSelector(self)
 
         self._container = QWidget()
         self._container.setObjectName("pageContainer")
@@ -455,6 +472,7 @@ class PageView(QScrollArea):
         """Re-render after the document changed (content, rotation or page count)."""
         self.finish_inline(commit=False)  # the text under the box may have changed
         self.set_selection(None)  # objects are re-read after a change
+        self.text_select.clear()
         self._cache.clear()
         count = self.doc.page_count if self.doc else 0
         while len(self._pages) > count:
@@ -647,6 +665,7 @@ class PageView(QScrollArea):
         self.finish_inline(commit=True)
         if tool != Tool.SELECT:
             self.set_selection(None)
+        self.text_select.clear()
         self.tool = tool
         cursor = _CURSORS.get(tool, Qt.CursorShape.CrossCursor)
         for w in self._pages:
