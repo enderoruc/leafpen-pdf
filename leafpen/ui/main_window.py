@@ -24,6 +24,7 @@ from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
 from .compare_window import CompareWindow, choose_and_compare
+from .fun import FunModes
 from .page_view import PageView, Tool
 from .panels import BookmarkPanel, FindBar, FormPanel, ThumbnailList
 from .presentation import PresentationWindow
@@ -101,6 +102,7 @@ def _tool_hint(tool: Tool) -> str:
         Tool.NOTE: tr("Note: click to add a sticky note, or click a note to edit it."),
         Tool.STAMP: tr("Stamp: draw or click where the stamp should go."),
         Tool.STICKER: tr("Sticker: draw or click where the sticker should go."),
+        Tool.HANDWRITING: tr("Your handwriting: click or draw where the text should go, or click a form field."),
         Tool.REDACT: tr("Redact: drag over the content to remove. Apply the marks with Document › Apply "
                         "redactions."),
         Tool.CROP: tr("Crop: drag the area to keep (applies to the selected pages)."),
@@ -116,7 +118,8 @@ _TOOL_ICONS = {
     Tool.EDIT_PARAGRAPH: "paragraph", Tool.HIGHLIGHT: "highlight", Tool.PEN: "pen", Tool.RECT: "rect",
     Tool.ELLIPSE: "ellipse", Tool.LINE: "line", Tool.ARROW: "arrow", Tool.NOTE: "note", Tool.STAMP: "stamp",
     Tool.STICKER: "sticker", Tool.IMAGE: "image", Tool.SIGNATURE: "signature", Tool.REDACT: "redact",
-    Tool.ERASE: "erase", Tool.CROP: "crop", Tool.FORM_FIELD: "form", Tool.LINK: "link"}
+    Tool.ERASE: "erase", Tool.CROP: "crop", Tool.FORM_FIELD: "form", Tool.LINK: "link",
+    Tool.HANDWRITING: "handwriting"}
 
 
 class MainWindow(QMainWindow):
@@ -216,6 +219,7 @@ class MainWindow(QMainWindow):
         self._build_menus_and_toolbars()
 
         self.page_label = QLabel()
+        self.statusBar().addPermanentWidget(self.fun.ink_button())
         self.statusBar().addPermanentWidget(self.page_label)
         self.statusBar().addPermanentWidget(self._build_zoom_controls())
 
@@ -410,7 +414,8 @@ class MainWindow(QMainWindow):
             (Tool.ERASE, tr("Erase"), "X"),
             (Tool.CROP, tr("Crop pages"), "C"),
             (Tool.FORM_FIELD, tr("Add form field"), "F"),
-            (Tool.LINK, tr("Link"), "U"),
+            (Tool.LINK, tr("Link"), "Shift+L"),
+            (Tool.HANDWRITING, tr("Write in my handwriting"), "W"),
         ):
             a = QAction(text, self)
             a.setCheckable(True)
@@ -423,6 +428,7 @@ class MainWindow(QMainWindow):
         self.tool_actions[Tool.ADD_TEXT].setIconText(tr("Text"))
         self.act_digital.setIconText(tr("Sign"))
         self.tool_actions[Tool.STICKER].triggered.connect(self._pick_sticker)
+        self.fun = FunModes(self)
 
         self.doc_actions = [self.act_copy, self.act_select_all, self.act_close_tab, self.act_next_tab,
                             self.act_previous_tab, self.act_save, self.act_save_as, self.act_insert,
@@ -432,7 +438,7 @@ class MainWindow(QMainWindow):
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
                             self.act_header_footer, self.act_reset_crop, self.act_split, self.act_protect,
                             self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms,
-                            *self.tool_actions.values()]
+                            *self.tool_actions.values(), *self.fun.doc_actions]
 
     def _choice_actions(self, choices, current: str, slot) -> dict[str, QAction]:
         """Checkable, mutually exclusive actions, by value; an unknown current value selects the first."""
@@ -518,6 +524,7 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addMenu(tr("Theme")).addActions(list(self.theme_actions.values()))
         m.addAction(self.act_celebrate)
+        self.fun.fill_menu(mb.addMenu(tr("F&un")))
         m = mb.addMenu(tr("&Signatures"))
         m.addActions([self.act_signatures, self.tool_actions[Tool.SIGNATURE]])
         m.addSeparator()
@@ -560,7 +567,7 @@ class MainWindow(QMainWindow):
         tools.addWidget(self._tool_menu_button(tr("Shapes"), [Tool.RECT, Tool.ELLIPSE, Tool.LINE, Tool.ARROW]))
         tools.addActions([T[Tool.NOTE], T[Tool.STAMP], T[Tool.STICKER]])
         tools.addWidget(self._tool_menu_button(tr("Insert"), [Tool.IMAGE, Tool.SIGNATURE, Tool.LINK]))
-        tools.addActions([T[Tool.REDACT], T[Tool.ERASE]])
+        tools.addActions([T[Tool.REDACT], T[Tool.ERASE], self.fun.act_panel])
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         tools.addWidget(spacer)
@@ -690,6 +697,7 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(APP_NAME)
         self.tabs.refresh()
         self.autosave.sync()
+        self.fun.refresh()
         self._update_status()
 
     def _doc_name(self) -> str:
@@ -711,6 +719,7 @@ class MainWindow(QMainWindow):
 
     def _changed(self, pages: list[int] | None = None):
         """Call after the document was modified."""
+        self.fun.document_changed()
         self._text_cache.clear()
         self.view.reload()
         self.thumbs.refresh(pages)
@@ -737,6 +746,7 @@ class MainWindow(QMainWindow):
         return True
 
     def _set_tool(self, tool: Tool):
+        self.fun.leave()
         if tool != Tool.DIGITAL_SIGN:
             self._pending_sign = None
         self.view.set_tool(tool)
@@ -939,6 +949,7 @@ class MainWindow(QMainWindow):
 
     def present(self):
         self.view.finish_inline(commit=True)
+        self.fun.stop()
         self._presentation = PresentationWindow(self.doc, self.view.current_page(), self)
         self._presentation.closed.connect(self._presentation_closed)
         self._presentation.showFullScreen()
@@ -988,6 +999,7 @@ class MainWindow(QMainWindow):
         if tab is None:
             return False
         if tab is self._shown_tab:
+            self.fun.stop()
             self.view.finish_inline(commit=True)
         if tab.doc.dirty:
             self.tabs.select(tab)
@@ -1004,6 +1016,7 @@ class MainWindow(QMainWindow):
 
     def _leave_tab(self):
         """Remember how the shown document was being looked at."""
+        self.fun.stop()  # while it is still the active document: handwriting in progress belongs to it
         self.view.finish_inline(commit=True)
         if self.view.tool == Tool.DIGITAL_SIGN:  # the signature was meant for this document
             self._set_tool(Tool.BROWSE)
@@ -1054,6 +1067,7 @@ class MainWindow(QMainWindow):
         self.centralWidget().layout().activate()
         if new:
             self.view.fit_width(limit=1.5)
+            self.fun.document_opened()
             return
         for pno in tab.pages:
             self.thumbs.item(pno).setSelected(True)
@@ -1394,6 +1408,8 @@ class MainWindow(QMainWindow):
     # ---- edit ----------------------------------------------------------------
 
     def undo(self):
+        if self.fun.leave():  # loose letters are put back first
+            return
         self.view.finish_inline(commit=True)
         if self.doc and self.doc.can_undo():
             self.doc.undo()
@@ -1665,6 +1681,8 @@ class MainWindow(QMainWindow):
         elif tool == Tool.REDACT:
             if rect.width >= 2 and rect.height >= 2:
                 self._run(lambda: self.doc.mark_redactions([(pno, rect)]), [pno])
+        elif tool == Tool.HANDWRITING:
+            self.fun.write_at(pno, rect)
         elif tool == Tool.CROP:
             if rect.width < 10 or rect.height < 10:
                 return
@@ -1828,10 +1846,12 @@ class MainWindow(QMainWindow):
             dialogs.warn(self, tr("There are no redaction marks. Mark areas with the Redact tool or with "
                                   "Find › Mark all for redaction first."))
             return
+        text = tr("Permanently remove the text, images and drawings under {count} redaction mark(s)? The areas "
+                  "are filled with black. Once the file is saved this cannot be undone.", count=count)
+        if self.doc.redaction_removes_ink():
+            text += "\n\n" + tr("The invisible ink on these pages is removed completely as well.")
         if QMessageBox.warning(
-                self, APP_NAME,
-                tr("Permanently remove the text, images and drawings under {count} redaction mark(s)? The areas "
-                   "are filled with black. Once the file is saved this cannot be undone.", count=count),
+                self, APP_NAME, text,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             if self._run(self.doc.apply_redactions):
@@ -1888,13 +1908,16 @@ class MainWindow(QMainWindow):
         dlg = dialogs.CompressDialog(self, self.doc.has_signatures())
         if not dlg.exec():
             return
+        keep_ink = self.fun.keep_ink_in_copy()
+        if keep_ink is None:
+            return
         path = self._pdf_target(tr("Save compressed copy"), tr("{base}_compressed.pdf", base=self._base_name()))
         if not path:
             return
         before = len(self.doc.disk_bytes) if self.doc.disk_bytes is not None and not self.doc.dirty else None
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            data = self.doc.compressed_bytes(dlg.level.currentData())
+            data = self.doc.compressed_bytes(dlg.level.currentData(), keep_ink)
             write_file(path, data)
         except (PdfError, OSError, RuntimeError) as e:
             dialogs.warn(self, tr("Could not save: {error}", error=e))
@@ -2274,11 +2297,13 @@ class MainWindow(QMainWindow):
             self.images_to_pdf(images)
 
     def closeEvent(self, e):
+        self.fun.stop()  # may still add handwriting, so before asking about unsaved changes
         if not self._restarting and not self._confirm_close_all():
             e.ignore()
             return
         for window in list(self._compare_windows):
             window.close()
+        self.fun.shutdown()
         self.settings.setValue("geometry", self.saveGeometry())
         self.autosave.close()
         e.accept()

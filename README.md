@@ -33,6 +33,13 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Batch processing**: reduce, protect, watermark or export many PDFs or whole folders at once, into a separate folder
 - **Read and present**: night and sepia reading colors (on screen only, the file is not changed), and a full-screen
   presentation (F5) with a laser pointer
+- **Gravity** (G): every letter on the page comes loose, falls and piles up; stir them, shake the window, and press G
+  again to put them all back. The document is never changed
+- **Invisible ink** (U): leave a message on the page that only shows up under Leafpen's UV torch, with a password if you
+  like. Without a password it is hidden, not secret
+- **Your handwriting** (W): write each letter once, and Leafpen writes any text the way you do, also into form fields.
+  Your letters are stored only on your computer
+- **Clips** (Ctrl+Shift+G): save the last seconds as a GIF to share, with the document's text blurred if you want
 - **Themes**: Forest, Paper and Midnight, or the same as Windows (View › Theme)
 - **Tabs**: several PDFs in one window; drag to reorder, middle-click or Ctrl+W to close, Ctrl+Tab to switch
 - **Recovery**: unsaved work is backed up while you edit and offered again after a crash; your files change only when you save
