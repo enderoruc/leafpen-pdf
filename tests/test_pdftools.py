@@ -3,7 +3,7 @@ import struct
 import pymupdf
 import pytest
 
-from leafpen.core.document import PdfDocument, PdfError
+from leafpen.core.document import PasswordRequired, PdfDocument, PdfError
 from leafpen.core.pdftools import (every_n_pages, heic_to_image, images_to_pdf, is_heic, merge_pdfs, parse_ranges,
                                    repair_pdf)
 
@@ -195,3 +195,34 @@ def test_remove_password(pdf_bytes):
     assert not plain.is_encrypted
     assert "Birinci" in plain._doc[0].get_text()
     assert not PdfDocument(pdf_bytes).is_encrypted
+
+
+@pytest.mark.parametrize("password", [None, "gizli"])
+@pytest.mark.parametrize("export", [
+    lambda d: d.protected_bytes("copy", set()),
+    lambda d: d.protected_bytes("", {"print"}),
+    lambda d: d.plain_bytes(),
+    lambda d: d.compressed_bytes(),
+], ids=["protected", "restricted", "plain", "compressed"])
+def test_making_a_copy_leaves_the_open_document_alone(pdf_bytes, tmp_path, password, export):
+    """MuPDF changes the encryption of the document it writes: the next save of the original was locked or blank."""
+    path = tmp_path / "original.pdf"
+    path.write_bytes(PdfDocument(pdf_bytes).protected_bytes(password, {"print"}) if password else pdf_bytes)
+    doc = PdfDocument.open(str(path), password)
+    text, picture = doc._doc[0].get_text(), doc.render(0, 1).samples
+    encrypted = doc.is_encrypted
+
+    export(doc)
+    assert not doc.dirty and doc.is_encrypted == encrypted
+    assert doc.render(0, 1).samples == picture
+
+    doc.rotate_pages([0], 90)
+    doc.save(str(path))
+    saved = PdfDocument.open(str(path), password)  # still opens with its own password, or without one
+    assert saved.is_encrypted == encrypted and saved._doc[0].get_text() == text
+    if password:
+        with pytest.raises(PasswordRequired):
+            PdfDocument.open(str(path))
+
+    doc.undo()
+    assert doc._doc[0].get_text() == text and doc.render(0, 1).samples == picture
