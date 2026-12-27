@@ -63,7 +63,7 @@ def test_open_button_and_action_cards(app, page):
     for card in page.action_cards.values():
         QTest.mouseClick(card, Qt.MouseButton.LeftButton)
     assert len(opened) == 1
-    assert [a[0] for a in actions] == ["merge", "split", "images", "sign", "protect"]
+    assert [a[0] for a in actions] == ["word", "excel", "office", "images", "merge", "split", "sign", "protect"]
 
 
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space])

@@ -241,7 +241,7 @@ def _label(text: str = "") -> QLabel:
 
 class StartPage(QWidget):
     openRequested = Signal()
-    actionRequested = Signal(str)  # "merge", "split", "images", "sign" or "protect"
+    actionRequested = Signal(str)  # a key of `action_cards`
     recentRequested = Signal(str)  # full path of the clicked recent file
 
     def __init__(self, parent: QWidget | None = None):
@@ -297,15 +297,18 @@ class StartPage(QWidget):
         body.addLayout(header)
         body.addSpacing(10)
 
-        actions = QHBoxLayout()
+        actions = QGridLayout()
         actions.setSpacing(12)
         self.action_cards: dict[str, _ActionCard] = {}
-        for key, icon, title in (("merge", "merge", tr("Merge")), ("split", "split", tr("Split")),
-                                 ("images", "image", tr("Images to PDF")), ("sign", "signature", tr("Sign")),
-                                 ("protect", "lock", tr("Protect"))):
+        for i, (key, icon, title) in enumerate((
+                ("word", "word", tr("PDF to Word")), ("excel", "excel", tr("PDF to Excel")),
+                ("office", "office", tr("Office to PDF")), ("images", "image", tr("Images to PDF")),
+                ("merge", "merge", tr("Merge")), ("split", "split", tr("Split")),
+                ("sign", "signature", tr("Sign")), ("protect", "lock", tr("Protect")))):
             card = _ActionCard(icon, title)
             card.clicked.connect(lambda _c=False, k=key: self.actionRequested.emit(k))
-            actions.addWidget(card, 1)
+            actions.addWidget(card, i // COLUMNS, i % COLUMNS)
+            actions.setColumnStretch(i % COLUMNS, 1)
             self.action_cards[key] = card
         body.addLayout(actions)
         body.addSpacing(14)
