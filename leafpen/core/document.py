@@ -962,6 +962,12 @@ class PdfDocument:
 
     # ---- page layout -----------------------------------------------------------
 
+    @staticmethod
+    def _uncropped(page: pymupdf.Page) -> pymupdf.Rect:
+        """The whole page as a crop box: PyMuPDF counts its y from the top, the MediaBox may start anywhere."""
+        box = page.mediabox
+        return pymupdf.Rect(box.x0, 0, box.x1, box.height)
+
     def crop_pages(self, pnos: list[int], rect: pymupdf.Rect) -> None:
         """Crop pages to `rect` (display coordinates of the visible page)."""
         rect = pymupdf.Rect(rect)
@@ -972,7 +978,7 @@ class PdfDocument:
                 page = self._doc[pno]
                 crop = page.cropbox
                 area = rect * page.derotation_matrix + (crop.x0, crop.y0, crop.x0, crop.y0)
-                area &= page.mediabox
+                area &= self._uncropped(page)
                 if area.width < 10 or area.height < 10:
                     raise PdfError(tr("The crop area lies outside page {number}.", number=pno + 1))
                 page.set_cropbox(area)
@@ -981,7 +987,7 @@ class PdfDocument:
         with self._edit():
             for pno in sorted(set(pnos)):
                 page = self._doc[pno]
-                page.set_cropbox(page.mediabox)
+                page.set_cropbox(self._uncropped(page))
 
     def add_watermark(self, pnos: list[int], text: str, size: float = 60, color=(0.6, 0.6, 0.6),
                       opacity: float = 0.3, angle: float = 45, behind: bool = False) -> None:

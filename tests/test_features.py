@@ -355,3 +355,21 @@ def test_compression_keeps_password(tmp_path):
     doc = PdfDocument.open(str(path), "gizli")
     out = pymupdf.open("pdf", doc.compressed_bytes("medium"))
     assert out.needs_pass and out.authenticate("gizli")
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("origin", [(0, 0), (50, 100), (-50, -100)])
+def test_crop_and_reset_when_the_page_does_not_start_at_zero(origin, rotation):
+    raw = pymupdf.open()
+    page = raw.new_page(width=400, height=600)
+    x, y = origin
+    raw.xref_set_key(page.xref, "MediaBox", f"[{x} {y} {x + 400} {y + 600}]")
+    page.set_rotation(rotation)
+    doc = PdfDocument(raw.tobytes())
+    width, height = doc.page_size(0)
+    for corner in ((0, 0), (width - 90, 0), (0, height - 70), (width - 90, height - 70)):
+        # the frame may be drawn a little over the edge of the page
+        doc.crop_pages([0], pymupdf.Rect(*corner, corner[0] + 90, corner[1] + 70) + (-3, -3, 3, 3))
+        assert doc.page_size(0) == pytest.approx((93, 73), abs=0.1)
+        doc.reset_crop([0])
+        assert doc.page_size(0) == pytest.approx((width, height))
