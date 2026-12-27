@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import pymupdf
-from PySide6.QtCore import QPoint, QProcess, QSettings, QStandardPaths, Qt
+from PySide6.QtCore import QPoint, QProcess, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (QApplication, QColorDialog, QComboBox, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
@@ -19,7 +19,7 @@ from ..core.document import PasswordRequired, PdfDocument, PdfError, SearchHit, 
 from ..core.richtext import TextStyle
 from ..core.signing import SigningError
 from ..i18n import LANGUAGES, tr
-from . import dialogs, icons, links, palette, replacing, theme
+from . import convert, dialogs, icons, links, palette, replacing, theme
 from .batch import BatchDialog
 from .celebration import celebrate
 from .color_strip import ColorStrip
@@ -350,6 +350,13 @@ class MainWindow(QMainWindow):
         self.act_replace = self._action(tr("Find and replace…"), lambda: self.find(replace=True), "Ctrl+H")
         self.act_export_images = self._action(tr("Export pages as images…"), self.export_images)
         self.act_compress = self._action(tr("Reduce file size…"), self.compress)
+        self.act_to_word = self._action(tr("Convert to Word…"), lambda: convert.pdf_to(self, "word"), icon="word",
+                                        tip=tr("Make a Word document you can edit from this PDF"))
+        self.act_to_excel = self._action(tr("Convert to Excel…"), lambda: convert.pdf_to(self, "excel"), icon="excel",
+                                         tip=tr("Put the tables of this PDF into an Excel workbook"))
+        self.act_office_to_pdf = self._action(
+            tr("Word, Excel or PowerPoint to PDF…"), lambda: convert.office_to_pdf(self), icon="office",
+            tip=tr("Uses the Microsoft Office or LibreOffice on this computer; nothing is uploaded"))
         self.act_apply_redactions = self._action(tr("Apply redactions…"), self.apply_redactions)
         self.act_watermark = self._action(tr("Add watermark…"), self.add_watermark)
         self.act_header_footer = self._action(tr("Add header and footer…"), self.add_header_footer)
@@ -435,6 +442,7 @@ class MainWindow(QMainWindow):
                             self.act_extract, self.act_print,
                             self.act_zoom_in, self.act_zoom_out, self.act_fit, self.act_actual,
                             self.act_digital, self.act_verify, self.act_find, self.act_replace, self.act_export_images,
+                            self.act_to_word, self.act_to_excel,
                             self.act_compress, self.act_apply_redactions, self.act_watermark,
                             self.act_header_footer, self.act_reset_crop, self.act_split, self.act_protect,
                             self.act_unlock, self.act_present, self.act_bookmarks, self.act_forms,
@@ -479,7 +487,11 @@ class MainWindow(QMainWindow):
         m.addSeparator()
         m.addActions([self.act_insert, self.act_extract])
         m.addSeparator()
-        m.addActions([self.act_export_images, self.act_compress])
+        m.addActions([self.act_to_word, self.act_to_excel, self.act_export_images])
+        m.addSeparator()
+        m.addAction(self.act_office_to_pdf)
+        m.addSeparator()
+        m.addAction(self.act_compress)
         m.addSeparator()
         m.addAction(self.act_print)
         m.addSeparator()
@@ -1137,6 +1149,10 @@ class MainWindow(QMainWindow):
             self.merge_pdfs()
         elif name == "images":
             self.images_to_pdf()
+        elif name == "office":
+            convert.office_to_pdf(self)
+        elif name in ("word", "excel") and self.open_dialog():
+            convert.pdf_to(self, name)
         elif name == "split" and self.open_dialog():
             self.split_pdf()
         elif name == "protect" and self.open_dialog():
@@ -2275,20 +2291,22 @@ class MainWindow(QMainWindow):
         super().keyPressEvent(e)
 
     @staticmethod
-    def _dropped(e) -> tuple[list[str], list[str]]:
-        """Dropped PDFs and images."""
+    def _dropped(e) -> tuple[list[str], list[str], list[str]]:
+        """Dropped PDFs, images and Office files."""
         paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
         exts = [os.path.splitext(p)[1].lstrip(".").lower() for p in paths]
         return ([p for p, x in zip(paths, exts) if x == "pdf"],
-                [p for p, x in zip(paths, exts) if x in dialogs.IMAGE_EXTENSIONS])
+                [p for p, x in zip(paths, exts) if x in dialogs.IMAGE_EXTENSIONS], convert.office_files(paths))
 
     def dragEnterEvent(self, e):
         if any(self._dropped(e)):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        """One PDF opens; several go to Merge PDFs, and images to Create PDF from images."""
-        pdfs, images = self._dropped(e)
+        """One PDF opens; several go to Merge PDFs, and images to Create PDF from images. Office files are converted."""
+        pdfs, images, documents = self._dropped(e)
+        if documents:  # it takes a while, and Explorer waits for the end of this event
+            QTimer.singleShot(0, self, lambda: convert.office_to_pdf(self, documents))
         if len(pdfs) == 1:
             self.open_path(pdfs[0])
         elif pdfs:

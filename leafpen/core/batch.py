@@ -16,9 +16,10 @@ from dataclasses import dataclass, field
 
 from .. import i18n
 from ..i18n import tr
+from .convert import EXTENSIONS, ConvertJob, convert
 from .document import PERMISSIONS, PdfDocument, PdfError, write_file
 
-ACTIONS = ("compress", "protect", "watermark", "images")
+ACTIONS = ("compress", "protect", "watermark", "images", "word", "excel")
 _TEMP_PREFIX = ".leafpen-batch-"
 _MAX_BARREN_DEATHS = 3  # workers in a row that died without reaching a file
 
@@ -40,6 +41,7 @@ class BatchJob:
     behind: bool = False
     fmt: str = "png"  # images: png | jpg
     dpi: int = 150
+    per_page: bool = False  # excel: one sheet per page instead of one per table
     language: str = "en"  # of the result messages; a spawned process starts in English
     crash_on: str = field(default="", repr=False)  # tests only: die on this file name ("*": at once)
 
@@ -122,6 +124,9 @@ def _apply(job: BatchJob, doc: PdfDocument, data: bytes, source: str, work: str)
         result.message = tr("{count} image(s)", count=count)
         return result
 
+    if job.action in EXTENSIONS:
+        return _convert(job, doc, data, result, stem, work)
+
     signed = doc.has_signatures()
     temp = os.path.join(work, "result.pdf")
     if job.action == "compress":
@@ -142,6 +147,28 @@ def _apply(job: BatchJob, doc: PdfDocument, data: bytes, source: str, work: str)
         note = tr("The digital signatures are not valid in the new copy.")
         result.message = f"{result.message} {note}".strip()
     result.output = _move_new(temp, job.output_dir, stem, ".pdf")
+    return result
+
+
+def _convert(job: BatchJob, doc: PdfDocument, data: bytes, result: FileResult, stem: str, work: str) -> FileResult:
+    if not doc.can_copy:
+        raise PdfError(tr("The permissions of this PDF do not allow copying its text, so it cannot be converted."))
+    made = convert(data, doc.password, ConvertJob(job.action, list(range(doc.page_count)), job.per_page, job.language))
+    if made.data is None:
+        raise PdfError(tr("No table was found in this PDF."))
+    notes = []
+    if made.tables:
+        notes.append(tr("{count} table(s)", count=made.tables))
+    if len(made.scanned) == doc.page_count:
+        notes.append(tr("This is a scan: its text cannot be edited."))
+    elif made.scanned:
+        notes.append(tr("{count} scanned page(s) cannot be edited.", count=len(made.scanned)))
+    if made.unapplied:
+        notes.append(tr("Areas marked for redaction were not applied: their content is in the new file."))
+    result.message = " ".join(notes)
+    temp = os.path.join(work, "result" + EXTENSIONS[job.action])
+    write_file(temp, made.data)
+    result.output = _move_new(temp, job.output_dir, stem, EXTENSIONS[job.action])
     return result
 
 

@@ -176,7 +176,8 @@ class BatchDialog(QDialog):
         form.setContentsMargins(0, 0, 0, 0)
         self.action = QComboBox()
         for text, key in ((tr("Reduce file size"), "compress"), (tr("Protect with password"), "protect"),
-                          (tr("Add watermark"), "watermark"), (tr("Export pages as images"), "images")):
+                          (tr("Add watermark"), "watermark"), (tr("Export pages as images"), "images"),
+                          (tr("Convert to Word"), "word"), (tr("Convert to Excel"), "excel")):
             self.action.addItem(text, key)
         form.addRow(tr("Action:"), self.action)
         self._rows: list[tuple[str, QWidget]] = []
@@ -256,6 +257,14 @@ class BatchDialog(QDialog):
         row("images", tr("Format:"), self.fmt)
         row("images", tr("Resolution:"), self.dpi)
         row("images", None, self._hint(tr("The images of each PDF go into their own folder.")))
+
+        self.sheets = QComboBox()
+        self.sheets.addItem(tr("One sheet for each table"), False)
+        self.sheets.addItem(tr("One sheet for each page"), True)
+        row("excel", tr("Sheets:"), self.sheets)
+        row("excel", None, self._hint(tr("PDFs without a table are reported as failed.")))
+        row("word", None, self._hint(tr("Scanned pages are put into the document as pictures; their text cannot be "
+                                        "edited.")))
 
         self.output = QLineEdit()
         self.output.textEdited.connect(lambda _t: setattr(self, "_output_chosen", True))
@@ -383,7 +392,8 @@ class BatchDialog(QDialog):
             allow={key for key, check in self.allow.items() if check.isChecked()},
             text=self.text.text(), size=self.size.value(), angle=self.angle.value(),
             opacity=self.opacity.value() / 100, color=rgb(self.color.color), behind=self.behind.isChecked(),
-            fmt=self.fmt.currentData(), dpi=self.dpi.currentData(), language=i18n.language())
+            fmt=self.fmt.currentData(), dpi=self.dpi.currentData(),
+            per_page=self.sheets.currentData(), language=i18n.language())
 
     def _problem(self, job: BatchJob) -> tuple[str, QWidget] | None:
         """What stops the start, and the field to fix it in."""

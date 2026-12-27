@@ -1055,4 +1055,93 @@ MESSAGES = {
     "Could not save the GIF: {error}": "GIF kaydedilemedi: {error}",
     "Saved: {name} ({size} MB)": "Kaydedildi: {name} ({size} MB)",
     "Copied": "Kopyalandı",
+
+    # --- converting to and from Word, Excel and PowerPoint ---
+    "PDF to Word": "PDF'den Word'e",
+    "PDF to Excel": "PDF'den Excel'e",
+    "Office to PDF": "Office'ten PDF'e",
+    "Convert to Word…": "Word'e dönüştür…",
+    "Convert to Excel…": "Excel'e dönüştür…",
+    "Convert to Word": "Word'e dönüştür",
+    "Convert to Excel": "Excel'e dönüştür",
+    "Word, Excel or PowerPoint to PDF…": "Word, Excel veya PowerPoint'ten PDF'e…",
+    "Make a Word document you can edit from this PDF": "Bu PDF'den düzenleyebileceğiniz bir Word belgesi yapar",
+    "Put the tables of this PDF into an Excel workbook": "Bu PDF'deki tabloları bir Excel dosyasına aktarır",
+    "Uses the Microsoft Office or LibreOffice on this computer; nothing is uploaded":
+        "Bu bilgisayardaki Microsoft Office veya LibreOffice'i kullanır; hiçbir şey internete yüklenmez",
+    "Page range": "Sayfa aralığı",
+    "Sheets:": "Excel'de:",
+    "One sheet for each table": "Her tablo için bir çalışma sayfası",
+    "One sheet for each page": "Her PDF sayfası için bir çalışma sayfası",
+    "Convert…": "Dönüştür…",
+    "Text, headings, lists, tables and pictures become a document you can edit. Pages with a complicated design may "
+    "look a little different.":
+        "Yazılar, başlıklar, listeler, tablolar ve resimler düzenleyebileceğiniz bir belgeye dönüşür. Tasarımı "
+        "karmaşık sayfalar biraz farklı görünebilir.",
+    "The tables on the pages are found and become sheets. Amounts and dates become real numbers and dates you can "
+    "calculate with.":
+        "Sayfalardaki tablolar bulunup çalışma sayfalarına aktarılır. Tutarlar ve tarihler, hesap yapabileceğiniz "
+        "gerçek sayı ve tarihler olur.",
+    "The permissions of this PDF do not allow copying its text, so it cannot be converted.":
+        "Bu PDF'in izinleri metnini kopyalamaya izin vermiyor, bu yüzden dönüştürülemez.",
+    "Save as Word document": "Word belgesi olarak kaydet",
+    "Save as Excel workbook": "Excel dosyası olarak kaydet",
+    "Word documents (*.docx)": "Word belgeleri (*.docx)",
+    "Excel workbooks (*.xlsx)": "Excel dosyaları (*.xlsx)",
+    "This file already exists:\n{path}": "Bu dosya zaten var:\n{path}",
+    "Do you want the text line by line in Excel instead?": "Bunun yerine metin satır satır Excel'e aktarılsın mı?",
+    "There is no text on these pages.": "Bu sayfalarda metin yok.",
+    "Converting {count} page(s)…": "{count} sayfa dönüştürülüyor…",
+    "These pages are scans, that is pictures without text, so no table can be read from them.":
+        "Bu sayfalar taranmış, yani metin içermeyen resimler; bu yüzden içlerinden tablo okunamıyor.",
+    "No table was found on these pages.": "Bu sayfalarda tablo bulunamadı.",
+    "No table was found in this PDF.": "Bu PDF'de tablo bulunamadı.",
+    "This PDF is a scan: its pages are pictures without text. They were put into the document as pictures, and the "
+    "text in them cannot be edited.":
+        "Bu PDF taranmış bir belge: sayfaları metin içermeyen resimlerden oluşuyor. Belgeye resim olarak kondular ve "
+        "içlerindeki yazılar düzenlenemez.",
+    "Scanned pages: {pages}. They were put into the document as pictures, and the text in them cannot be edited.":
+        "Taranmış sayfalar: {pages}. Belgeye resim olarak kondular ve içlerindeki yazılar düzenlenemez.",
+    "Scanned pages: {pages}. They are pictures without text and were left out.":
+        "Taranmış sayfalar: {pages}. Metin içermeyen resimler oldukları için atlandılar.",
+    "Areas marked for redaction were not applied: their content is in the new file.":
+        "Karartılmak üzere işaretlenen alanlar uygulanmadı: içerikleri yeni dosyada duruyor.",
+    "Word document saved:\n{path}": "Word belgesi kaydedildi:\n{path}",
+    "Excel workbook with {count} table(s) saved:\n{path}": "{count} tablo içeren Excel dosyası kaydedildi:\n{path}",
+    "Excel workbook saved:\n{path}": "Excel dosyası kaydedildi:\n{path}",
+    "Table {number}": "Tablo {number}",
+    "There is not enough memory for this document.": "Bu belge için yeterli bellek yok.",
+    "Could not convert the document: {error}": "Belge dönüştürülemedi: {error}",
+    "The conversion stopped unexpectedly.": "Dönüştürme beklenmedik şekilde durdu.",
+    "{count} table(s)": "{count} tablo.",
+    "This is a scan: its text cannot be edited.": "Bu taranmış bir belge: metni düzenlenemez.",
+    "{count} scanned page(s) cannot be edited.": "Taranmış {count} sayfa düzenlenemez.",
+    "PDFs without a table are reported as failed.": "Tablo içermeyen PDF'ler başarısız olarak gösterilir.",
+    "Scanned pages are put into the document as pictures; their text cannot be edited.":
+        "Taranmış sayfalar belgeye resim olarak konur; yazıları düzenlenemez.",
+    "Office files to PDF": "Office dosyalarını PDF yap",
+    "Word, Excel and PowerPoint files ({patterns})": "Word, Excel ve PowerPoint dosyaları ({patterns})",
+    "Converting to PDF: {name}": "PDF'e dönüştürülüyor: {name}",
+    "Converted: {name}. Save it to keep the PDF.": "Dönüştürüldü: {name}. PDF'in kalması için kaydedin.",
+    "Enter the password:": "Parolayı girin:",
+    "This file is damaged or is not a real Office document.": "Bu dosya bozuk ya da gerçek bir Office belgesi değil.",
+    "This is not a Word, Excel or PowerPoint file.": "Bu bir Word, Excel veya PowerPoint dosyası değil.",
+    "This document is protected with a password.": "Bu belge parolayla korunuyor.",
+    "This document is protected with a password. Only Microsoft Office can convert it; or remove the password first.":
+        "Bu belge parolayla korunuyor. Onu yalnızca Microsoft Office dönüştürebilir; ya da önce parolasını kaldırın.",
+    "The password is not correct.": "Parola doğru değil.",
+    "The document could not be opened. It may be damaged.": "Belge açılamadı. Bozuk olabilir.",
+    "The document could not be converted. It may be damaged.": "Belge dönüştürülemedi. Bozuk olabilir.",
+    "There is nothing to print in this document.": "Bu belgede yazdırılacak bir şey yok.",
+    "Microsoft Office could not be started.": "Microsoft Office başlatılamadı.",
+    "The conversion took too long and was stopped. The document may be waiting for an answer: open it in its own "
+    "program once and try again.":
+        "Dönüştürme çok uzun sürdüğü için durduruldu. Belge bir soruya yanıt bekliyor olabilir: onu bir kez kendi "
+        "programında açıp yeniden deneyin.",
+    "To turn Word, Excel and PowerPoint files into PDF, Leafpen uses the Microsoft Office or LibreOffice on this "
+    "computer, and neither was found. LibreOffice is free: libreoffice.org. Leafpen never uploads your documents to a "
+    "website to convert them.":
+        "Leafpen, Word, Excel ve PowerPoint dosyalarını PDF'e çevirmek için bu bilgisayardaki Microsoft Office'i veya "
+        "LibreOffice'i kullanır; ikisi de bulunamadı. LibreOffice ücretsizdir: libreoffice.org. Leafpen, dönüştürmek "
+        "için belgelerinizi asla bir internet sitesine yüklemez.",
 }

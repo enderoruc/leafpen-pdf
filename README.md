@@ -25,12 +25,19 @@ No accounts, no cloud, no watermarks. Your files never leave your computer.
 - **Links**: follow page and web links (the full address is shown before your browser opens), and add, change or remove them
 - **Forms**: fill in existing fields, or create text, checkbox, drop-down and list fields
 - **Sign**: handwritten signatures (draw, type or scan) and PAdES digital signatures with a `.p12` / `.pfx` certificate, plus offline signature verification
+- **PDF to Word**: a document you can really edit, with paragraphs, headings, lists, tables, pictures, links, columns,
+  headers and footers. Ordinary letters, contracts, invoices and reports come out close to the original; pages with a
+  complicated design are not reproduced exactly
+- **PDF to Excel**: the tables of a PDF as sheets, with real numbers and dates (1.234,56 and 1,234.56). Phone numbers,
+  IBANs and codes stay text, and nothing from a PDF ever becomes a formula
+- **Word, Excel and PowerPoint to PDF**: with the Microsoft Office or LibreOffice on your computer. Nothing is uploaded
 - **Export**: pages as PNG/JPEG, or a compressed copy of the PDF
 - **Tools**: merge PDFs, split into separate PDFs (every page, every N pages or page ranges), create a PDF
   from images, protect with a password (AES-256) and permissions, remove a password, repair a damaged PDF.
   Drop several PDFs on the window to merge them, or images to make a PDF. iPhone photos (HEIC) work too
 - **Compare two PDFs** side by side, with added, removed and changed text marked and an optional PDF report
-- **Batch processing**: reduce, protect, watermark or export many PDFs or whole folders at once, into a separate folder
+- **Batch processing**: reduce, protect, watermark, export or convert (Word, Excel) many PDFs or whole folders at
+  once, into a separate folder
 - **Read and present**: night and sepia reading colors (on screen only, the file is not changed), and a full-screen
   presentation (F5) with a laser pointer
 - **Gravity** (G): every letter on the page comes loose, falls and piles up; stir them, shake the window, and press G
@@ -82,7 +89,8 @@ To build the executable and the release zip (its SHA-256 is printed):
 ## Known limitations
 
 - Edited text is rewritten in Arial, Times New Roman or Courier New, whichever is closest to the original font.
-- Scanned (image-only) pages cannot be edited: there is no OCR.
+- Scanned (image-only) pages cannot be edited: there is no OCR. In a Word document they become pictures, and no
+  tables can be read from them.
 - Editing a digitally signed document invalidates its existing signatures. The app warns you before saving.
 - Stamps are stored as images, so their text is not searchable.
 
