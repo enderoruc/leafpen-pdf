@@ -1649,9 +1649,15 @@ class PdfDocument:
             doc.close()
         return out
 
+    def _bytes_with(self, **encryption) -> bytes:
+        """The current document with another encryption. Written from a copy: MuPDF would also change the
+        encryption of the open document, and its next save or undo would be locked or blank."""
+        with self._load(self._snapshot()) as copy:
+            return copy.tobytes(garbage=3, deflate=True, **encryption)
+
     def plain_bytes(self) -> bytes:
         """The current document without its password and permission restrictions."""
-        return self._doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_NONE)
+        return self._bytes_with(encryption=pymupdf.PDF_ENCRYPT_NONE)
 
     def protected_bytes(self, open_password: str, allow: set[str], owner_password: str = "") -> bytes:
         """An AES-256 encrypted copy. `allow` holds keys of PERMISSIONS; anything else is restricted.
@@ -1667,8 +1673,8 @@ class PdfDocument:
             perms |= PERMISSIONS[key]
         if not owner_password:
             owner_password = secrets.token_urlsafe(24) if restricted else open_password
-        return self._doc.tobytes(garbage=3, deflate=True, encryption=pymupdf.PDF_ENCRYPT_AES_256,
-                                 user_pw=open_password, owner_pw=owner_password, permissions=perms)
+        return self._bytes_with(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw=open_password,
+                                owner_pw=owner_password, permissions=perms)
 
     # ---- forms -------------------------------------------------------------
 
